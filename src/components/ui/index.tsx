@@ -32,7 +32,7 @@ export function PageHeader({ title, sub, icon, children }: { title: string; sub?
         {icon && <span className="grid size-14 shrink-0 place-items-center rounded-2xl border border-white/15 bg-white/10 text-[#d2ae5a] [&>svg]:size-7">{icon}</span>}
         <div><h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>{sub && <p className="mt-1 text-sm text-white/70">{sub}</p>}</div>
       </div>
-      {children && <div className="no-print relative flex flex-wrap gap-2">{children}</div>}
+      {children && <div className="no-print relative flex flex-wrap gap-2 [&>a]:bg-[#d2ae5a] [&>a]:text-[#0b1d3a]">{children}</div>}
     </div>
   );
 }
