@@ -6,7 +6,7 @@ import { Pos, type Item } from "./pos";
 export default async function PosPage() {
   const { supabase, profile } = await requireProfile();
   const [products, units] = await Promise.all([
-    supabase.from("products").select("id, name, model, sku, barcode, selling_price, min_selling_price, tax_rate, further_tax_rate, tax_inclusive, tax_mode, brands(name), categories(name), stock_levels(qty)").eq("active", true).order("name"),
+    supabase.from("products").select("id, name, model, sku, barcode, selling_price, min_selling_price, tax_rate, further_tax_rate, tax_inclusive, tax_mode, warranty_parts_months, warranty_compressor_months, warranty_service_months, brands(name), categories(name), stock_levels(qty)").eq("active", true).order("name"),
     supabase.from("serial_units").select("product_id, serial").eq("status", "in_stock").limit(5000),
   ]);
   if (products.error) throw products.error;

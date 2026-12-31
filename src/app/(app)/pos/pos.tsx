@@ -1,13 +1,14 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Banknote, CreditCard, Landmark, Search, ShoppingBag, Smartphone, Store, Trash2, Truck } from "lucide-react";
+import { Banknote, CreditCard, Landmark, Search, ShoppingBag, ShoppingCart, Smartphone, Store, Trash2, Truck } from "lucide-react";
 import { ProductArt } from "@/components/product-art";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 import { createSale } from "@/lib/actions";
 import { pkr } from "@/lib/utils";
+import { ProductDetails } from "./details";
 
-export type Item = { id: string; name: string; model: string; sku: string; barcode: string | null; brand: string; category: string; selling_price: number; min_selling_price: number; added_tax: number; qty: number; serials: string[] };
+export type Item = { id: string; name: string; model: string; sku: string; barcode: string | null; brand: string; category: string; selling_price: number; min_selling_price: number; added_tax: number; qty: number; tax_rate: number; tax_mode: string; warranty_parts_months: number; warranty_compressor_months: number; warranty_service_months: number; serials: string[] };
 type Line = { item: Item; serial: string; price: number };
 type Method = "cash" | "card" | "bank" | "wallet";
 const methods = [["cash", "Cash", Banknote], ["card", "Card", CreditCard], ["bank", "Bank", Landmark], ["wallet", "Wallet", Smartphone]] as const;
@@ -26,6 +27,7 @@ export function Pos({ items, canGoBelowMin }: { items: Item[]; canGoBelowMin: bo
   const [wants, setWants] = useState<boolean | null>(null);
   const [delivery, setDelivery] = useState({ address: "", due_on: "", charge: 0 });
   const [error, setError] = useState("");
+  const [viewing, setViewing] = useState<Item | null>(null);
   const [pending, start] = useTransition();
 
   const term = q.trim().toLowerCase();
@@ -72,20 +74,29 @@ export function Pos({ items, canGoBelowMin }: { items: Item[]; canGoBelowMin: bo
           <Input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setShown(12); }} placeholder="Scan barcode or serial, or search name, brand or model" className="h-13 rounded-2xl pl-12"
             onKeyDown={(e) => { if (e.key === "Enter" && term && matches[0]) { e.preventDefault(); add(matches[0]); } }} />
         </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="flex flex-wrap gap-2">
           {["", ...categories].map((c) => <button key={c} onClick={() => { setCategory(c); setShown(12); }} className={`whitespace-nowrap rounded-full border px-4 py-1.5 text-sm ${category === c ? "border-gold bg-gold text-[#0b1d3a] font-semibold" : "border-line bg-card text-muted"}`}>{c || "All products"}</button>)}
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-4">
-          {matches.slice(0, shown).map((i) => (
-            <button key={i.id} onClick={() => add(i)} disabled={!free(i).length} className="lift overflow-hidden rounded-2xl border border-line bg-card text-left disabled:opacity-40">
-              <ProductArt category={i.category} brand={i.brand} className="h-28" />
-              <span className="block p-3">
-                <span className="block text-xs text-muted">{i.brand} · {free(i).length} left</span>
-                <span className="mt-0.5 line-clamp-2 block min-h-10 text-sm font-semibold">{i.name}</span>
-                <span className="mt-1 block font-bold tabular-nums text-gold">{pkr(i.selling_price)}</span>
-              </span>
-            </button>
-          ))}
+          {matches.slice(0, shown).map((i) => {
+            const left = free(i).length, inCart = lines.filter((l) => l.item.id === i.id).length;
+            return (
+              <div key={i.id} className={`lift flex flex-col overflow-hidden rounded-2xl border bg-card ${inCart ? "border-gold" : "border-line"}`}>
+                <button type="button" onClick={() => setViewing(i)} aria-label={`Details of ${i.name}`} className="flex-1 cursor-pointer text-left">
+                  <ProductArt category={i.category} brand={i.brand} className="h-28" />
+                  <span className="block p-3 pb-2">
+                    <span className="block text-xs text-muted">{i.brand} · {left} left</span>
+                    <span className="mt-0.5 line-clamp-2 block min-h-10 text-sm font-semibold">{i.name}</span>
+                    <span className="block truncate text-xs text-muted">{i.model}</span>
+                    <span className="mt-1 block font-bold tabular-nums text-gold">{pkr(i.selling_price)}</span>
+                  </span>
+                </button>
+                <button type="button" onClick={() => add(i)} disabled={!left} className="m-3 mt-0 flex h-10 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-fg transition hover:opacity-90 disabled:opacity-40">
+                  <ShoppingCart className="size-4" />{!left ? "Out of stock" : inCart ? `Add more (${inCart})` : "Add to cart"}
+                </button>
+              </div>
+            );
+          })}
         </div>
         {!matches.length && <p className="text-center text-sm text-muted">No product matches.</p>}
         {matches.length > shown && <div className="text-center"><button className="text-sm font-semibold text-gold" onClick={() => setShown(shown + 24)}>Show more ({matches.length - shown})</button></div>}
@@ -95,7 +106,7 @@ export function Pos({ items, canGoBelowMin }: { items: Item[]; canGoBelowMin: bo
       <div id="bill" className="scroll-mt-20 space-y-4">
         <Card className="space-y-3 p-5">
           {step(1, `Bill (${lines.length})`)}
-          {!lines.length && <p className="flex flex-col items-center gap-2 py-6 text-sm text-muted"><ShoppingBag className="size-8 text-gold" />Tap a product to add it.</p>}
+          {!lines.length && <p className="flex flex-col items-center gap-2 py-6 text-sm text-muted"><ShoppingBag className="size-8 text-gold" />Press “Add to cart” on a product.</p>}
           {lines.map((l, n) => (
             <div key={l.serial} className="rounded-xl border border-line p-3">
               <div className="flex gap-3">
@@ -151,6 +162,7 @@ export function Pos({ items, canGoBelowMin }: { items: Item[]; canGoBelowMin: bo
           <Button className="h-13 w-full text-base" disabled={pending || !!missing} onClick={pay}>{pending ? "Saving…" : "Complete sale"}</Button>
         </Card>
       </div>
+      {viewing && <ProductDetails item={viewing} available={free(viewing)} inCart={lines.filter((l) => l.item.id === viewing.id).length} onAdd={() => add(viewing)} onClose={() => setViewing(null)} />}
     </div>
   );
 }
