@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Badge, PageHeader, Table, linkButton } from "@/components/ui";
+import { ProductArt } from "@/components/product-art";
+import { Badge, Card, PageHeader, linkButton } from "@/components/ui";
 import { requireProfile } from "@/lib/supabase/server";
 import { one, pkr } from "@/lib/utils";
 
@@ -23,20 +24,31 @@ export default async function Products({ searchParams }: { searchParams: Promise
         <Link href="/products" className={chip(!brand)}>All brands</Link>
         {brands.data?.map((b) => <Link key={b.id} href={`/products?brand=${b.id}`} className={chip(brand === b.id)}>{b.name}</Link>)}
       </div>
-      <Table head={["Product", "Category", "SKU", "Price", "Stock", ""]} empty={!data.length}>
+      {!data.length && <Card className="text-center text-sm text-muted">No products found.</Card>}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         {data.map((p) => {
           const qty = one(p.stock_levels as unknown as { qty: number })?.qty ?? 0;
+          const b = one(p.brands as unknown as { name: string })?.name ?? "", c = one(p.categories as unknown as { name: string })?.name ?? "";
           return (
-            <tr key={p.id}>
-              <td><p className="font-medium">{p.name}</p><p className="text-xs text-muted">{one(p.brands as unknown as { name: string })?.name} · {p.model}{p.is_demo && " · DEMO"}</p></td>
-              <td>{one(p.categories as unknown as { name: string })?.name}</td><td className="text-muted">{p.sku}</td>
-              <td className="tabular-nums">{pkr(Number(p.selling_price))}</td>
-              <td><Badge tone={qty <= p.min_stock ? "red" : "muted"}>{qty}</Badge></td>
-              <td>{staff && <Link href={`/products/${p.id}`} className="text-gold">Edit</Link>}</td>
-            </tr>
+            <Card key={p.id} className="lift flex flex-col overflow-hidden p-0">
+              <div className="relative">
+                <ProductArt category={c} brand={b} className="h-40" />
+                <span className="absolute left-3 top-3 rounded-full bg-card/90 px-3 py-1 text-xs font-semibold">{b}</span>
+                <span className="absolute right-3 top-3"><Badge tone={qty === 0 || qty <= p.min_stock ? "red" : "gold"}>{qty === 0 ? "Out of stock" : `${qty} in stock`}</Badge></span>
+              </div>
+              <div className="flex flex-1 flex-col p-4">
+                <p className="text-xs uppercase tracking-wider text-muted">{c}{p.is_demo && " · Demo"}</p>
+                <h2 className="mt-1 font-semibold leading-snug">{p.name}</h2>
+                <p className="mt-1 text-xs text-muted">{p.model} · {p.sku}</p>
+                <div className="mt-auto flex items-end justify-between pt-4">
+                  <p className="text-xl font-bold tabular-nums text-gold">{pkr(Number(p.selling_price))}</p>
+                  {staff && <Link href={`/products/${p.id}`} className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium hover:border-gold">Edit</Link>}
+                </div>
+              </div>
+            </Card>
           );
         })}
-      </Table>
+      </div>
     </div>
   );
 }

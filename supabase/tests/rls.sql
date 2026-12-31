@@ -103,3 +103,17 @@ select pg_temp.expect('select count(*) from products', 1);
 select pg_temp.expect('select count(*) from sales', 1);
 reset role;
 select pg_temp.expect('select count(*) from pg_tables where schemaname = ''public'' and not rowsecurity', 0);
+
+-- checkout with typed customer details
+reset role;
+insert into serial_units(product_id, serial) values ('30000000-0000-0000-0000-000000000001','C1');
+update stock_levels set qty = qty + 1 where product_id = '30000000-0000-0000-0000-000000000001';
+set role authenticated; set test.uid = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.denied($q$select checkout('{"name":"Ali","phone":"1","address":""}','[]','[]')$q$);
+select pg_temp.denied($q$select checkout('{"name":"Ghost","phone":"9","address":"x"}','[]','[]')$q$);
+select pg_temp.expect($q$select count(*) from customers where name = 'Ghost'$q$, 0);
+select checkout('{"name":"Ali","phone":"0300","address":"Lahore"}','[{"product_id":"30000000-0000-0000-0000-000000000001","qty":1,"unit_price":100000,"serial":"C1"}]','[{"method":"cash","amount":100000}]');
+select pg_temp.expect($q$select count(*) from customers where name = 'Ali'$q$, 1);
+reset role; reset test.uid; set role anon;
+select pg_temp.denied($q$select checkout('{}','[]','[]')$q$);
+reset role;

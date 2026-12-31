@@ -7,7 +7,7 @@ export function Input({ className, ...props }: React.ComponentProps<"input">) {
   return <input className={cn("h-11 w-full rounded-lg border border-line bg-card px-3 text-sm outline-none transition focus:border-gold", className)} {...props} />;
 }
 export function Card({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("rounded-xl border border-line bg-card p-6 shadow-sm", className)} {...props} />;
+  return <div className={cn("rounded-2xl border border-line bg-card p-6 shadow-[0_1px_2px_rgb(0_0_0/.06),0_12px_32px_-24px_rgb(0_0_0/.35)]", className)} {...props} />;
 }
 export function Field({ label, ...props }: { label: string } & React.ComponentProps<"input">) {
   return <label className="block space-y-1.5 text-sm font-medium"><span className="block">{label}</span><Input {...props} /></label>;

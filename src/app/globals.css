@@ -31,3 +31,9 @@ body { background-image: radial-gradient(1200px 500px at 100% -10%, color-mix(in
   .bill * { color: #000 !important; }
   .bill.thermal { width: 76mm; font-size: 11px; padding: 0 !important; }
 }
+
+.lift { transition: transform .2s, box-shadow .2s, border-color .2s; }
+.lift:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--gold) 60%, transparent); box-shadow: 0 16px 32px -18px rgb(0 0 0 / .45); }
+.rise { animation: rise .45s ease both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .rise { animation: none; } .lift:hover { transform: none; } }

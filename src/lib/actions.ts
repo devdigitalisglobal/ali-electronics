@@ -147,7 +147,7 @@ export async function removeDemo(_: Result, form: FormData) {
 }
 
 const sale = z.object({
-  customer: id.nullable(),
+  customer: z.object({ name: text, phone: z.string().trim().regex(/^[0-9+ -]{7,20}$/), address: text, email: z.union([z.literal(""), z.email().max(200)]) }),
   items: z.array(z.object({ product_id: id, qty: z.number().int().min(1), unit_price: money, serial: z.string().max(100).nullable() })).min(1).max(50),
   payments: z.array(z.object({ method, amount: money })).min(1).max(4),
   delivery: z.object({ address: text, due_on: z.iso.date(), charge: money }).nullable(),
@@ -156,8 +156,8 @@ const sale = z.object({
 export async function createSale(input: z.input<typeof sale>): Promise<{ error?: string; id?: string }> {
   const { supabase } = await requireProfile();
   const p = sale.safeParse(input);
-  if (!p.success) return { error: "Check the bill: a field is missing or invalid." };
-  const { data, error } = await supabase.rpc("create_sale", { p_customer: p.data.customer, p_items: p.data.items, p_payments: p.data.payments, p_delivery: p.data.delivery });
+  if (!p.success) return { error: `Check the ${p.error.issues[0].path.join(" ")} field.` };
+  const { data, error } = await supabase.rpc("checkout", { p_customer: p.data.customer, p_items: p.data.items, p_payments: p.data.payments, p_delivery: p.data.delivery });
   if (error) return { error: error.message };
   revalidatePath("/", "layout");
   return { id: data as string };
