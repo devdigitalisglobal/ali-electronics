@@ -40,7 +40,7 @@ export function Shell({ name, role, children }: { name: string; role: string; ch
         </form>
       </aside>
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b border-line bg-card/85 px-4 backdrop-blur">
+        <header className="no-print sticky top-0 z-10 flex h-16 items-center gap-3 border-b border-line bg-card/85 px-4 backdrop-blur">
           <button aria-label="Toggle sidebar" className="hidden md:block" onClick={() => setCollapsed(!collapsed)}><Menu className="size-5" /></button>
           <form action="/products" className="relative max-w-md flex-1">
             <Search className="absolute left-3 top-3 size-4 text-muted" />

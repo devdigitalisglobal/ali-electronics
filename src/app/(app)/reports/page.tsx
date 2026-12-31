@@ -1,21 +1,40 @@
-import { Button, Card, Field, PageHeader, Table, linkButton } from "@/components/ui";
-import { pkr } from "@/lib/utils";
+import Link from "next/link";
+import { BadgePercent, BarChart3, Calculator, Download, Landmark, Receipt, ReceiptText, ShoppingCart, TrendingUp, Wallet } from "lucide-react";
+import { SalesTrend } from "@/components/charts";
+import { Badge, Button, Card, Field, PageHeader, Stats, Table } from "@/components/ui";
+import { day, isoDay, pkr } from "@/lib/utils";
 import { report } from "./data";
 
 export default async function Reports({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
   const p = await searchParams;
   const { from, to, rows, totals } = await report(p.from, p.to);
+  const days = new Map<string, number>();
+  for (const r of rows) days.set(r.date, (days.get(r.date) ?? 0) + r.total);
+  const trend = [...days].map(([d, sales]) => ({ label: day(d).slice(0, 6), sales }));
+  const today = isoDay();
+  const ranges = [["Today", today], ["Last 7 days", isoDay(6)], ["Last 30 days", isoDay(29)], ["This month", today.slice(0, 8) + "01"], ["This year", today.slice(0, 5) + "01-01"]];
   return (
     <div className="space-y-5">
-      <PageHeader title="Sales, profit and tax report" sub={`${from} to ${to}`}><a className={linkButton} href={`/reports/export?from=${from}&to=${to}`}>Export for Excel (CSV)</a></PageHeader>
-      <form className="no-print flex flex-wrap items-end gap-3"><Field label="From" type="date" name="from" defaultValue={from} /><Field label="To" type="date" name="to" defaultValue={to} /><Button>Apply</Button></form>
-      <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
-        {([["Sales", totals.total], ["Sales tax", totals.tax], ["Discounts", totals.discount], ["Gross profit", totals.gross], ["Expenses", totals.expenses], ["Net profit", totals.net]] as const).map(([l, v]) => (
-          <Card key={l} className="p-4"><p className="text-xs uppercase tracking-wider text-muted">{l}</p><p className="mt-2 text-lg font-semibold tabular-nums">{pkr(v)}</p></Card>
-        ))}
-      </div>
-      <Table head={["Invoice", "Date", "Customer", "Excl. tax", "Tax", "Total", "Profit"]} empty={!rows.length}>
-        {rows.map((r) => <tr key={r.invoice}><td>{r.invoice}</td><td>{r.date}</td><td>{r.customer}</td><td>{pkr(r.taxable)}</td><td>{pkr(r.tax)}</td><td className="font-medium">{pkr(r.total)}</td><td className="text-gold">{pkr(r.profit)}</td></tr>)}
+      <PageHeader title="Sales, profit and tax report" sub={`${day(from)} to ${day(to)}`} icon={<BarChart3 />}>
+        <a className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#d2ae5a] px-5 text-sm font-semibold text-[#0b1d3a]" href={`/reports/export?from=${from}&to=${to}`}><Download className="size-4" />Export for Excel</a>
+      </PageHeader>
+      <Card className="no-print space-y-4 p-5">
+        <div className="flex flex-wrap gap-2">{ranges.map(([l, f]) => <Link key={l} href={`/reports?from=${f}&to=${today}`} className={`rounded-full border px-4 py-1.5 text-sm ${from === f && to === today ? "border-gold bg-gold font-semibold text-[#0b1d3a]" : "border-line text-muted hover:border-gold"}`}>{l}</Link>)}</div>
+        <form className="flex flex-wrap items-end gap-3"><Field label="From" type="date" name="from" defaultValue={from} key={from} /><Field label="To" type="date" name="to" defaultValue={to} key={to} /><Button>Apply</Button></form>
+      </Card>
+      <Stats items={[
+        { label: "Sales", value: pkr(totals.total), icon: <ShoppingCart /> },
+        { label: "Gross profit", value: pkr(totals.gross), icon: <TrendingUp />, tone: "green" },
+        { label: "Expenses", value: pkr(totals.expenses), icon: <Receipt />, tone: "red" },
+        { label: "Net profit", value: pkr(totals.net), icon: <Wallet />, tone: "blue" },
+        { label: "Sales tax", value: pkr(totals.tax), icon: <Landmark />, tone: "violet" },
+        { label: "Discounts", value: pkr(totals.discount), icon: <BadgePercent /> },
+        { label: "Invoices", value: rows.length, icon: <ReceiptText />, tone: "blue" },
+        { label: "Average bill", value: pkr(rows.length ? totals.total / rows.length : 0), icon: <Calculator />, tone: "green" },
+      ]} />
+      {trend.length > 1 && <Card><h2 className="mb-4 font-semibold">Daily sales</h2><SalesTrend data={trend} /></Card>}
+      <Table title="Invoices in this period" head={["Invoice", "Date", "Customer", "Excl. tax", "Tax", "Total", "Profit"]} empty={!rows.length}>
+        {rows.map((r) => <tr key={r.invoice}><td className="font-semibold text-gold">{r.invoice}</td><td>{day(r.date)}</td><td>{r.customer}</td><td className="tabular-nums">{pkr(r.taxable)}</td><td className="tabular-nums">{pkr(r.tax)}</td><td className="font-bold tabular-nums">{pkr(r.total)}</td><td><Badge tone={r.profit < 0 ? "red" : "green"}>{pkr(r.profit)}</Badge></td></tr>)}
       </Table>
     </div>
   );

@@ -23,13 +23,15 @@ body { background-image: radial-gradient(1200px 500px at 100% -10%, color-mix(in
 .tbl td { padding: .8rem 1rem; border-top: 1px solid var(--line); }
 .tbl tbody tr { transition: background .15s; }
 .tbl tbody tr:hover { background: color-mix(in srgb, var(--gold) 7%, transparent); }
+.bill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 @media print {
-  aside, header, .no-print { display: none !important; }
+  aside, .no-print { display: none !important; }
   main { padding: 0 !important; }
-  body { background: #fff !important; }
-  .bill { color: #000 !important; background: #fff !important; border: 0 !important; box-shadow: none !important; }
-  .bill * { color: #000 !important; }
-  .bill.thermal { width: 76mm; font-size: 11px; padding: 0 !important; }
+  .min-h-screen { min-height: 0 !important; }
+  html, body { background: #fff !important; color-scheme: light !important; }
+  .bill { box-shadow: none !important; border: 0 !important; border-radius: 0 !important; margin: 0 auto !important; max-width: none !important; }
+  .bill:not(.thermal) { width: 100% !important; }
+  .bill.thermal { width: 74mm; }
 }
 
 .lift { transition: transform .2s, box-shadow .2s, border-color .2s; }
@@ -37,3 +39,6 @@ body { background-image: radial-gradient(1200px 500px at 100% -10%, color-mix(in
 .rise { animation: rise .45s ease both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .rise { animation: none; } .lift:hover { transform: none; } }
+
+select, textarea { color: var(--fg); }
+option { background: var(--card); }

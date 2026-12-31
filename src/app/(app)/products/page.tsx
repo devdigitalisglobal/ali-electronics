@@ -1,3 +1,4 @@
+import { Package } from "lucide-react";
 import Link from "next/link";
 import { ProductArt } from "@/components/product-art";
 import { Badge, Card, PageHeader, linkButton } from "@/components/ui";
@@ -19,7 +20,7 @@ export default async function Products({ searchParams }: { searchParams: Promise
   const chip = (active: boolean) => `rounded-full border px-4 py-1.5 text-sm ${active ? "border-gold bg-gold/15 text-gold" : "border-line text-muted hover:border-gold"}`;
   return (
     <div className="space-y-5">
-      <PageHeader title="Products" sub={`${data.length} shown`}>{staff && <Link href="/products/new" className={linkButton}>Add product</Link>}</PageHeader>
+      <PageHeader icon={<Package />} title="Products" sub={`${data.length} shown`}>{staff && <Link href="/products/new" className={linkButton}>Add product</Link>}</PageHeader>
       <div className="flex flex-wrap gap-2">
         <Link href="/products" className={chip(!brand)}>All brands</Link>
         {brands.data?.map((b) => <Link key={b.id} href={`/products?brand=${b.id}`} className={chip(brand === b.id)}>{b.name}</Link>)}

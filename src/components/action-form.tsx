@@ -14,7 +14,7 @@ export function ActionForm({ action, submit, className, children }: {
       <div className="col-span-full flex items-center gap-3">
         <Button disabled={pending}>{pending ? "Saving…" : submit}</Button>
         {state?.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}
-        {state?.ok && <p className="text-sm text-gold">{state.ok}</p>}
+        {state?.ok && <p className="text-sm font-semibold text-gold">{state.ok}</p>}
       </div>
     </form>
   );
