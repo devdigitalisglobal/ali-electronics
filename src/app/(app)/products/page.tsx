@@ -1,36 +1,42 @@
-import { Card } from "@/components/ui";
+import Link from "next/link";
+import { Badge, PageHeader, Table, linkButton } from "@/components/ui";
 import { requireProfile } from "@/lib/supabase/server";
-import { pkr } from "@/lib/utils";
+import { one, pkr } from "@/lib/utils";
 
-export default async function Products({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const { supabase } = await requireProfile();
+export default async function Products({ searchParams }: { searchParams: Promise<{ q?: string; brand?: string }> }) {
+  const { supabase, profile } = await requireProfile();
+  const staff = profile.role !== "salesman";
+  const params = await searchParams;
   // Only characters that are safe inside a PostgREST filter string.
-  const q = ((await searchParams).q ?? "").replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 60);
-  let query = supabase.from("products").select("id, name, model, sku, selling_price, stock_levels(qty)").order("name").limit(200);
+  const q = (params.q ?? "").replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 60);
+  const brand = /^[0-9a-f-]{36}$/i.test(params.brand ?? "") ? params.brand : undefined;
+  let query = supabase.from("products").select("id, name, model, sku, selling_price, min_stock, is_demo, brands(name), categories(name), stock_levels(qty)").order("name").limit(500);
   if (q) query = query.or(`name.ilike.%${q}%,model.ilike.%${q}%,sku.ilike.%${q}%,barcode.eq.${q}`);
-  const { data, error } = await query;
+  if (brand) query = query.eq("brand_id", brand);
+  const [{ data, error }, brands] = await Promise.all([query, supabase.from("brands").select("id, name").order("name")]);
   if (error) throw error;
+  const chip = (active: boolean) => `rounded-full border px-4 py-1.5 text-sm ${active ? "border-gold bg-gold/15 text-gold" : "border-line text-muted hover:border-gold"}`;
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Products</h1>
-      <Card className="overflow-x-auto p-0">
-        {data.length === 0 ? <p className="p-6 text-sm text-muted">{q ? `No products match “${q}”.` : "No products yet."}</p> : (
-          <table className="w-full text-sm">
-            <thead className="text-left text-muted"><tr>{["Product", "Model", "SKU", "Price", "In stock"].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
-            <tbody>
-              {data.map((p) => {
-                const s = p.stock_levels as unknown as { qty: number } | { qty: number }[] | null;
-                return (
-                  <tr key={p.id} className="border-t border-line">
-                    <td className="px-4 py-3">{p.name}</td><td className="px-4 py-3">{p.model}</td><td className="px-4 py-3">{p.sku}</td>
-                    <td className="px-4 py-3">{pkr(Number(p.selling_price))}</td><td className="px-4 py-3">{(Array.isArray(s) ? s[0]?.qty : s?.qty) ?? 0}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </Card>
+    <div className="space-y-5">
+      <PageHeader title="Products" sub={`${data.length} shown`}>{staff && <Link href="/products/new" className={linkButton}>Add product</Link>}</PageHeader>
+      <div className="flex flex-wrap gap-2">
+        <Link href="/products" className={chip(!brand)}>All brands</Link>
+        {brands.data?.map((b) => <Link key={b.id} href={`/products?brand=${b.id}`} className={chip(brand === b.id)}>{b.name}</Link>)}
+      </div>
+      <Table head={["Product", "Category", "SKU", "Price", "Stock", ""]} empty={!data.length}>
+        {data.map((p) => {
+          const qty = one(p.stock_levels as unknown as { qty: number })?.qty ?? 0;
+          return (
+            <tr key={p.id}>
+              <td><p className="font-medium">{p.name}</p><p className="text-xs text-muted">{one(p.brands as unknown as { name: string })?.name} · {p.model}{p.is_demo && " · DEMO"}</p></td>
+              <td>{one(p.categories as unknown as { name: string })?.name}</td><td className="text-muted">{p.sku}</td>
+              <td className="tabular-nums">{pkr(Number(p.selling_price))}</td>
+              <td><Badge tone={qty <= p.min_stock ? "red" : "muted"}>{qty}</Badge></td>
+              <td>{staff && <Link href={`/products/${p.id}`} className="text-gold">Edit</Link>}</td>
+            </tr>
+          );
+        })}
+      </Table>
     </div>
   );
 }

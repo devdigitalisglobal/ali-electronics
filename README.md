@@ -2,16 +2,15 @@
 
 Management system for an electronics and home appliance store. **In progress.**
 
-## Built so far
-- Database: roles, audit log, products, suppliers, purchases, serial numbers, stock, with Row Level Security
-- App: sign in, forced password change, 30-minute idle sign-out, light/dark shell, basic dashboard, product list and search
+## Built
+Login and roles, dashboard with charts, products (list, add, edit), POS with serial numbers and split payment, invoices (A4 / 80mm, print to PDF, WhatsApp text), customers, suppliers and payments, stock receiving and removal, deliveries, warranty claims, expenses and daily cash, sales/profit/tax report with CSV export, shop profile, demo data with one-click removal.
 
 ## Not built yet
-Add/edit screens, POS, bills, delivery, warranty, expenses, cash closing, reports, settings, user management, two-factor login, FBR, demo data, backups.
+Returns, exchanges and refunds, quotations, hold/resume, advance booking, discount approval, user management, targets and commission, two-factor login, audit log screen, barcode labels, Excel import, product images, purchase returns, stock count, branches, other reports, scheduled low-stock check, backups, FBR.
 
 ## Run
 1. Copy `.env.example` to `.env.local` and fill in the Supabase URL and publishable key.
-2. Apply `supabase/migrations/` in order.
+2. Apply `supabase/migrations/` in order, then optionally `supabase/seed_demo.sql` (after the first admin exists).
 3. `npm install && npm run dev`
 
 Database tests (needs local PostgreSQL 16): `./supabase/tests/run.sh`

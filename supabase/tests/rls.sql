@@ -69,3 +69,37 @@ reset role;
 update auth.users set encrypted_password = 'y' where email = 'n@t';
 select pg_temp.expect('select count(*) from profiles where must_change_password', 0);
 select pg_temp.expect('select count(*) from pg_tables where schemaname = ''public'' and not rowsecurity', 0);
+
+-- sales rules
+set role authenticated; set test.uid = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.denied($q$select create_sale(null,'[{"product_id":"30000000-0000-0000-0000-000000000001","qty":1,"unit_price":90000,"serial":"A2"}]','[{"method":"cash","amount":90000}]')$q$);
+select pg_temp.denied($q$select create_sale(null,'[{"product_id":"30000000-0000-0000-0000-000000000001","qty":1,"unit_price":100000,"serial":"A2"}]','[{"method":"cash","amount":1}]')$q$);
+select create_sale(null,'[{"product_id":"30000000-0000-0000-0000-000000000001","qty":1,"unit_price":100000,"serial":"A2"}]','[{"method":"cash","amount":100000}]');
+select pg_temp.denied($q$select create_sale(null,'[{"product_id":"30000000-0000-0000-0000-000000000001","qty":1,"unit_price":100000,"serial":"A2"}]','[{"method":"cash","amount":100000}]')$q$);
+select pg_temp.expect('select count(*) from sales', 1);
+select pg_temp.expect('select tax::bigint from sales', 15254);
+select pg_temp.expect('select count(*) from sale_item_costs', 0);
+select pg_temp.expect('select count(*) from expenses', 0);
+select pg_temp.denied('update sales set total = 1');
+select pg_temp.denied('delete from sales');
+select pg_temp.denied('select remove_demo_data()');
+reset role;
+insert into auth.users values ('00000000-0000-0000-0000-00000000000d','s2@t','x');
+insert into profiles(id, full_name, role, must_change_password) values ('00000000-0000-0000-0000-00000000000d','Other','salesman',false);
+set role authenticated; set test.uid = '00000000-0000-0000-0000-00000000000d';
+select pg_temp.expect('select count(*) from sales', 0);
+select pg_temp.expect('select count(*) from sale_items', 0);
+select pg_temp.expect('select count(*) from sale_payments', 0);
+
+-- demo data loads and is removed completely
+reset role; reset test.uid;
+\i seed_demo.sql
+select pg_temp.expect('select count(*) from products where is_demo', 160);
+select pg_temp.expect('select count(*) from sales where is_demo', 90);
+select pg_temp.expect('select count(*) from stock_levels where qty < 0', 0);
+set role authenticated; set test.uid = '00000000-0000-0000-0000-00000000000a';
+select remove_demo_data();
+select pg_temp.expect('select count(*) from products', 1);
+select pg_temp.expect('select count(*) from sales', 1);
+reset role;
+select pg_temp.expect('select count(*) from pg_tables where schemaname = ''public'' and not rowsecurity', 0);

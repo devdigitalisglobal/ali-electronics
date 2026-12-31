@@ -1,0 +1,21 @@
+import { PageHeader } from "@/components/ui";
+import { requireProfile } from "@/lib/supabase/server";
+import { one } from "@/lib/utils";
+import { Pos, type Item } from "./pos";
+
+export default async function PosPage() {
+  const { supabase, profile } = await requireProfile();
+  const [products, units, customers] = await Promise.all([
+    supabase.from("products").select("id, name, model, sku, barcode, selling_price, min_selling_price, tax_rate, further_tax_rate, tax_inclusive, tax_mode, stock_levels(qty)").eq("active", true).order("name"),
+    supabase.from("serial_units").select("product_id, serial").eq("status", "in_stock").limit(5000),
+    supabase.from("customers").select("id, name, phone").order("name").limit(1000),
+  ]);
+  if (products.error) throw products.error;
+  const items: Item[] = products.data.map((p) => ({
+    ...p, selling_price: Number(p.selling_price), min_selling_price: Number(p.min_selling_price),
+    added_tax: p.tax_inclusive || p.tax_mode === "exempt" || p.tax_mode === "third_schedule" ? 0 : Number(p.tax_rate) + Number(p.further_tax_rate),
+    qty: one(p.stock_levels as unknown as { qty: number })?.qty ?? 0,
+    serials: (units.data ?? []).filter((u) => u.product_id === p.id).map((u) => u.serial),
+  }));
+  return <div className="space-y-5"><PageHeader title="New sale" sub="Type or scan, then press Enter. Every sale is paid in full." /><Pos items={items} customers={customers.data ?? []} canGoBelowMin={profile.role !== "salesman"} /></div>;
+}

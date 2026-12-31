@@ -16,3 +16,18 @@
   --font-sans: "Inter Variable", system-ui, sans-serif;
 }
 body { background: var(--bg); color: var(--fg); }
+
+body { background-image: radial-gradient(1200px 500px at 100% -10%, color-mix(in srgb, var(--gold) 9%, transparent), transparent); }
+.tbl { width: 100%; font-size: .875rem; }
+.tbl th { text-align: left; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: .75rem 1rem; font-weight: 600; }
+.tbl td { padding: .8rem 1rem; border-top: 1px solid var(--line); }
+.tbl tbody tr { transition: background .15s; }
+.tbl tbody tr:hover { background: color-mix(in srgb, var(--gold) 7%, transparent); }
+@media print {
+  aside, header, .no-print { display: none !important; }
+  main { padding: 0 !important; }
+  body { background: #fff !important; }
+  .bill { color: #000 !important; background: #fff !important; border: 0 !important; box-shadow: none !important; }
+  .bill * { color: #000 !important; }
+  .bill.thermal { width: 76mm; font-size: 11px; padding: 0 !important; }
+}
