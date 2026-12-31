@@ -1,0 +1,18 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --fg: #0d1b33; --muted: #5b6679; --line: #e3e7ee;
+  --navy: #0b1d3a; --gold: #b8933f; --primary: #0b1d3a; --primary-fg: #ffffff; --danger: #b42318;
+}
+.dark {
+  --bg: #07101f; --card: #0d1a30; --fg: #eef2f8; --muted: #9aa6bb; --line: #1d2c48;
+  --navy: #050c18; --gold: #d2ae5a; --primary: #d2ae5a; --primary-fg: #0b1d3a; --danger: #ff8a7a;
+}
+@theme inline {
+  --color-bg: var(--bg); --color-card: var(--card); --color-fg: var(--fg); --color-muted: var(--muted);
+  --color-line: var(--line); --color-navy: var(--navy); --color-gold: var(--gold);
+  --color-primary: var(--primary); --color-primary-fg: var(--primary-fg); --color-danger: var(--danger);
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+}
+body { background: var(--bg); color: var(--fg); }
