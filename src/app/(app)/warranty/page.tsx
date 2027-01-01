@@ -16,15 +16,15 @@ export default async function Warranty() {
   const box = "h-10 min-w-0 rounded-xl border border-line bg-card px-3 text-sm outline-none focus:border-gold";
   return (
     <div className="space-y-5">
-      <PageHeader title="Warranty claims" sub="Warranty starts on the sale date and follows the serial number" icon={<ShieldCheck />} />
+      <PageHeader title="Warranty claims" sub="Warranty starts on the sale date and follows the product sold" icon={<ShieldCheck />} />
       <Stats items={[
         { label: "Received", value: count("received"), icon: <Clock /> },
         { label: "With company", value: count("sent_to_company"), icon: <Send />, tone: "blue" },
         { label: "Resolved", value: count("repaired", "replaced", "returned"), icon: <CheckCircle2 />, tone: "green" },
         { label: "Claim costs", value: pkr(data.reduce((t, c) => t + Number(c.cost), 0)), icon: <Wallet />, tone: "violet" },
       ]} />
-      <Section title="Register a claim" sub="Enter the serial number printed on the bill" icon={<ShieldPlus />}>
-        <ActionForm action={addClaim} submit="Register claim" className="grid gap-3 sm:grid-cols-2"><Field name="serial" label="Serial number sold" required /><Field name="problem" label="Problem" required /></ActionForm>
+      <Section title="Register a claim" sub="Use the serial number, or the invoice number if the product has no serial" icon={<ShieldPlus />}>
+        <ActionForm action={addClaim} submit="Register claim" className="grid gap-3 sm:grid-cols-3"><Field name="serial" label="Serial or invoice number" required /><Field name="model" label="Model (if the bill has several products)" /><Field name="problem" label="Problem" required /></ActionForm>
       </Section>
       {!data.length && <Card className="p-0"><Empty text="No warranty claims." /></Card>}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -34,7 +34,7 @@ export default async function Warranty() {
           return (
             <Card key={c.id} className="space-y-4 p-5">
               <div className="flex items-start justify-between gap-3">
-                <div><p className="font-semibold">{item?.description}</p><p className="text-xs text-muted">S/N {item?.serial} · {sale?.invoice_no} · sold {sale && day(sale.sold_at)}</p></div>
+                <div><p className="font-semibold">{item?.description}</p><p className="text-xs text-muted">{item?.serial && `S/N ${item.serial} · `}{sale?.invoice_no} · sold {sale && day(sale.sold_at)}</p></div>
                 <Badge tone={c.stage === "rejected" ? "red" : step[c.stage] > 2 ? "green" : "gold"}>{c.stage.replaceAll("_", " ")}</Badge>
               </div>
               <p className="rounded-xl bg-bg p-3 text-sm"><span className="block text-xs text-muted">Problem, received {day(c.received_on)}</span>{c.problem}</p>

@@ -7,7 +7,7 @@ import type { Item } from "./pos";
 
 const months = (m: number) => (m ? `${m} months` : "Not covered");
 
-export function ProductDetails({ item, available, inCart, onAdd, onClose }: { item: Item; available: string[]; inCart: number; onAdd: () => void; onClose: () => void }) {
+export function ProductDetails({ item, available, serials, inCart, onAdd, onClose }: { item: Item; available: number; serials: string[]; inCart: number; onAdd: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => ref.current?.showModal(), []);
   const tax = item.tax_mode === "exempt" ? "Tax exempt" : item.tax_mode === "third_schedule" ? "Included in printed retail price" : `${item.tax_rate}% ${item.added_tax ? "added on top" : "included in price"}`;
@@ -18,7 +18,7 @@ export function ProductDetails({ item, available, inCart, onAdd, onClose }: { it
         <div className="relative bg-gradient-to-br from-[#0b1d3a] to-[#163563]">
           <ProductArt category={item.category} brand={item.brand} className="h-52 md:h-full md:min-h-[26rem]" />
           <span className="absolute left-4 top-4 rounded-full bg-[#d2ae5a] px-4 py-1 text-xs font-bold text-[#0b1d3a]">{item.brand}</span>
-          <span className="absolute bottom-4 left-4 rounded-full bg-white/10 px-4 py-1.5 text-xs font-semibold text-white">{available.length ? `${available.length} available` : "Out of stock"}</span>
+          <span className="absolute bottom-4 left-4 rounded-full bg-white/10 px-4 py-1.5 text-xs font-semibold text-white">{available > 0 ? `${available} available` : "Out of stock"}</span>
         </div>
         <div className="space-y-5 p-6 md:p-8">
           <div className="flex items-start justify-between gap-3">
@@ -43,9 +43,9 @@ export function ProductDetails({ item, available, inCart, onAdd, onClose }: { it
               ))}
             </dl>
           </div>
-          {available.length > 0 && <div><p className="mb-2 text-xs text-muted">Serial numbers available</p><p className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto">{available.map((s) => <span key={s} className="rounded-md border border-line px-2 py-0.5 font-mono text-xs">{s}</span>)}</p></div>}
-          <button type="button" disabled={!available.length} onClick={() => { onAdd(); onClose(); }} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#e2c478] to-[#b8933f] font-semibold text-[#0b1d3a] transition hover:brightness-110 disabled:opacity-50">
-            <ShoppingCart className="size-5" />{available.length ? "Add to cart" : "Out of stock"}
+          {serials.length > 0 && <div><p className="mb-2 text-xs text-muted">Serial numbers available</p><p className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto">{serials.map((s) => <span key={s} className="rounded-md border border-line px-2 py-0.5 font-mono text-xs">{s}</span>)}</p></div>}
+          <button type="button" disabled={available < 1} onClick={() => { onAdd(); onClose(); }} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#e2c478] to-[#b8933f] font-semibold text-[#0b1d3a] transition hover:brightness-110 disabled:opacity-50">
+            <ShoppingCart className="size-5" />{available > 0 ? "Add to cart" : "Out of stock"}
           </button>
         </div>
       </div>

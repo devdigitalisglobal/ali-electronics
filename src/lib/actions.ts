@@ -3,7 +3,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { Result } from "@/components/action-form";
-import { requireProfile } from "@/lib/supabase/server";
+import { fetchAll, requireProfile } from "@/lib/supabase/server";
+import { one } from "@/lib/utils";
 
 // Every action re-checks the role; the database enforces it again with RLS.
 const text = z.string().trim().min(1).max(300);
@@ -45,7 +46,8 @@ export async function saveProduct(_: Result, form: FormData): Promise<Result> {
   const cost = await supabase.from("product_costs").upsert({ product_id: saved.data.id, purchase_price });
   if (cost.error) return { error: cost.error.message };
   revalidatePath("/products");
-  redirect("/products");
+  // A new product opens its own page, where its first stock can be added.
+  redirect(pid ? "/products" : `/products/${saved.data.id}`);
 }
 
 export async function addCustomer(_: Result, form: FormData) {
@@ -69,25 +71,78 @@ export async function addSupplierPayment(_: Result, form: FormData) {
   return done("/suppliers", (await supabase.from("supplier_payments").insert(p.data)).error, "Payment recorded.");
 }
 
-export async function receiveStock(_: Result, form: FormData): Promise<Result> {
+const units = z.coerce.number().int().min(1).max(1000);
+const stockLine = { qty: units, unit_cost: money, warranty: z.coerce.number().int().min(0).max(240), serials: z.string().max(20000) };
+const serialList = (v: string) => v.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+const labels: Record<string, string> = { qty: "units", unit_cost: "cost per unit", warranty: "warranty months", serials: "serial numbers", supplier_id: "supplier", product_id: "product", reason: "reason", date: "date" };
+const firstIssue = (e: z.ZodError) => {
+  const path = e.issues[0].path, row = path.find((x) => typeof x === "number");
+  const field = String(path.at(-1));
+  return `Check the ${labels[field] ?? field}${typeof row === "number" ? ` in row ${row + 1}` : ""}.`;
+};
+const toItem = ({ qty, unit_cost, warranty, serials }: { qty: number; unit_cost: number; warranty: number; serials: string }) =>
+  ({ qty, unit_cost, supplier_warranty_months: warranty, serials: serialList(serials) });
+const stockChanged = (error: { message: string } | null, ok: string): Result => {
+  if (error) return { error: error.message };
+  revalidatePath("/", "layout");
+  return { ok };
+};
+const plural = (n: number) => `${n} unit${n === 1 ? "" : "s"}`;
+
+/** One supplier bill with several products. */
+const purchase = z.object({ supplier_id: id, invoice_no: z.string().trim().max(100), date: z.iso.date(), lines: z.array(z.object({ product_id: id, ...stockLine })).min(1).max(100) });
+export async function receiveStock(input: z.input<typeof purchase>): Promise<Result> {
   const { supabase } = await requireProfile([...managers]);
-  const p = parse(z.object({ supplier_id: id, invoice_no: text, product_id: id, unit_cost: money, warranty: z.coerce.number().int().min(0), serials: z.string().max(5000) }), form);
-  if (!p.data) return { error: p.error };
-  const serials = p.data.serials.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
-  if (!serials.length) return { error: "Enter at least one serial number." };
+  const p = purchase.safeParse(input);
+  if (!p.success) return { error: firstIssue(p.error) };
+  const { supplier_id, invoice_no, date, lines } = p.data;
   const { error } = await supabase.rpc("receive_purchase", {
-    p_supplier: p.data.supplier_id, p_invoice: p.data.invoice_no, p_date: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date()),
-    p_items: [{ product_id: p.data.product_id, qty: serials.length, unit_cost: p.data.unit_cost, supplier_warranty_months: p.data.warranty, serials }],
+    p_supplier: supplier_id, p_invoice: invoice_no, p_date: date, p_items: lines.map((l) => ({ product_id: l.product_id, ...toItem(l) })),
   });
-  return done("/inventory", error, `${serials.length} unit(s) added to stock.`);
+  return stockChanged(error, `${plural(lines.reduce((t, l) => t + l.qty, 0))} of ${lines.length} product${lines.length === 1 ? "" : "s"} added to stock.`);
 }
 
-export async function removeUnit(_: Result, form: FormData) {
+/** One product bought from one or more suppliers. */
+const lots = z.object({ product_id: id, date: z.iso.date(), lots: z.array(z.object({ supplier_id: id, invoice_no: z.string().trim().max(100), ...stockLine })).min(1).max(20) });
+export async function addStock(input: z.input<typeof lots>): Promise<Result> {
   const { supabase } = await requireProfile([...managers]);
-  const p = parse(z.object({ serial: text, status: z.enum(["damaged", "display", "returned_to_supplier"]), reason: text }), form);
-  if (!p.data) return { error: p.error };
-  const { error } = await supabase.rpc("remove_unit", { p_serial: p.data.serial, p_status: p.data.status, p_reason: p.data.reason });
-  return done("/inventory", error, "Unit removed from saleable stock.");
+  const p = lots.safeParse(input);
+  if (!p.success) return { error: firstIssue(p.error) };
+  const { error } = await supabase.rpc("add_stock", {
+    p_product: p.data.product_id, p_date: p.data.date, p_lots: p.data.lots.map((l) => ({ supplier_id: l.supplier_id, invoice_no: l.invoice_no, ...toItem(l) })),
+  });
+  return stockChanged(error, `${plural(p.data.lots.reduce((t, l) => t + l.qty, 0))} added to stock.`);
+}
+
+const takeOut = z.object({ product_id: id, qty: units, status: z.enum(["damaged", "display", "returned_to_supplier"]), reason: text, supplier_id: id.nullable(), serials: z.array(z.string().max(100)).max(1000) });
+export async function removeUnits(input: z.input<typeof takeOut>): Promise<Result> {
+  const { supabase } = await requireProfile([...managers]);
+  const p = takeOut.safeParse(input);
+  if (!p.success) return { error: firstIssue(p.error) };
+  const d = p.data;
+  const { error } = await supabase.rpc("remove_units", { p_product: d.product_id, p_qty: d.qty, p_status: d.status, p_reason: d.reason, p_supplier: d.supplier_id, p_serials: d.serials.length ? d.serials : null });
+  return stockChanged(error, `${plural(d.qty)} taken out of stock.`);
+}
+
+export type StockUnit = { serial: string | null; supplier_id: string | null; supplier: string };
+/** Units in stock for one product, found by the product itself or by one of its serial numbers. */
+export async function findStock(input: { product_id: string } | { serial: string }): Promise<{ product_id?: string; units: StockUnit[] }> {
+  const { supabase } = await requireProfile([...managers]);
+  let product = "product_id" in input ? id.safeParse(input.product_id).data : undefined;
+  if ("serial" in input) {
+    const serial = text.safeParse(input.serial).data;
+    if (serial) product = (await supabase.from("serial_units").select("product_id").eq("serial", serial).eq("status", "in_stock").maybeSingle()).data?.product_id;
+  }
+  if (!product) return { units: [] };
+  const rows = await fetchAll((from, to) => supabase.from("serial_units").select("serial, purchase_items(purchases(supplier_id, suppliers(name)))")
+    .eq("product_id", product).eq("status", "in_stock").order("created_at").order("id").range(from, to));
+  return {
+    product_id: product,
+    units: rows.map((u) => {
+      const bought = one(one(u.purchase_items as unknown as { purchases: { supplier_id: string; suppliers: { name: string } } })?.purchases);
+      return { serial: u.serial, supplier_id: bought?.supplier_id ?? null, supplier: one(bought?.suppliers)?.name ?? "Supplier not recorded" };
+    }),
+  };
 }
 
 export async function updateDelivery(form: FormData) {
@@ -102,11 +157,20 @@ export async function updateDelivery(form: FormData) {
 
 export async function addClaim(_: Result, form: FormData) {
   const { supabase } = await requireProfile();
-  const p = parse(z.object({ serial: text, problem: text }), form);
+  const p = parse(z.object({ serial: text, model: optional, problem: text }), form);
   if (!p.data) return { error: p.error };
-  const { data: item } = await supabase.from("sale_items").select("id").eq("serial", p.data.serial).maybeSingle();
-  if (!item) return { error: "No sale you can access has that serial number." };
-  return done("/warranty", (await supabase.from("warranty_claims").insert({ sale_item_id: item.id, problem: p.data.problem })).error, "Claim registered.");
+  const { serial: ref, model, problem } = p.data;
+  let item = (await supabase.from("sale_items").select("id").eq("serial", ref).maybeSingle()).data;
+  if (!item) {
+    // Products without a serial number are found by the invoice they were sold on.
+    const { data: bill } = await supabase.from("sales").select("sale_items(id, description, products(model))").eq("invoice_no", ref.toUpperCase()).maybeSingle();
+    if (!bill) return { error: "No sale you can access has that serial or invoice number." };
+    const lines = bill.sale_items as unknown as { id: string; products: { model: string } }[];
+    const found = model ? lines.filter((l) => one(l.products)?.model.toLowerCase() === model.toLowerCase()) : lines;
+    if (found.length !== 1) return { error: found.length ? "That bill has several products. Enter the model number too." : "That model is not on this bill." };
+    item = found[0];
+  }
+  return done("/warranty", (await supabase.from("warranty_claims").insert({ sale_item_id: item.id, problem })).error, "Claim registered.");
 }
 
 export async function updateClaim(form: FormData) {

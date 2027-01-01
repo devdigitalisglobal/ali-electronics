@@ -27,7 +27,7 @@ export default async function Invoice({ params, searchParams }: { params: Promis
   const name = shop?.name ?? "Ali Electronics";
   const contact = [shop?.address, shop?.phone].filter(Boolean).join(" · ");
   const time = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Karachi", hour: "2-digit", minute: "2-digit", hour12: true }).format(new Date(s.sold_at));
-  const message = `${name}\nInvoice ${s.invoice_no} (${day(s.sold_at)})\n${items.map((i) => `${i.description} ${i.serial ?? ""} - ${pkr(Number(i.line_total))}`).join("\n")}\nTotal: ${pkr(Number(s.total))}`;
+  const message = `${name}\nInvoice ${s.invoice_no} (${day(s.sold_at)})\n${items.map((i) => `${i.description}${i.qty > 1 ? ` x ${i.qty}` : ""} ${i.serial ?? ""} - ${pkr(Number(i.line_total))}`).join("\n")}\nTotal: ${pkr(Number(s.total))}`;
   const summary: [string, number][] = [["Value excl. tax", Number(s.taxable)], ["Sales tax", Number(s.tax)],
     ...(Number(s.delivery_charge) > 0 ? [["Delivery charges", Number(s.delivery_charge)] as [string, number]] : [])];
   const discount = Number(s.discount);

@@ -9,7 +9,8 @@ import { pkr } from "@/lib/utils";
 import { ProductDetails } from "./details";
 
 export type Item = { id: string; name: string; model: string; sku: string; barcode: string | null; brand: string; category: string; selling_price: number; min_selling_price: number; added_tax: number; qty: number; tax_rate: number; tax_mode: string; warranty_parts_months: number; warranty_compressor_months: number; warranty_service_months: number; serials: string[] };
-type Line = { item: Item; serial: string; price: number };
+// serial "" means units sold without a serial number; only those can have qty above 1.
+type Line = { key: number; item: Item; serial: string; qty: number; price: number };
 type Method = "cash" | "card" | "bank" | "wallet";
 const methods = [["cash", "Cash", Banknote], ["card", "Card", CreditCard], ["bank", "Bank", Landmark], ["wallet", "Wallet", Smartphone]] as const;
 const pick = (on: boolean) => `flex items-center justify-center gap-2 rounded-xl border p-3 text-sm font-semibold transition ${on ? "border-gold bg-gold/15 text-gold" : "border-line text-muted hover:border-gold"}`;
@@ -35,18 +36,26 @@ export function Pos({ items, canGoBelowMin }: { items: Item[]; canGoBelowMin: bo
   const matches = items.filter((i) => (!category || i.category === category) &&
     (!term || [i.name, i.model, i.sku, i.brand, i.barcode ?? ""].some((v) => v.toLowerCase().includes(term)) || i.serials.some((s) => s.toLowerCase() === term)));
   const free = (i: Item) => i.serials.filter((s) => !lines.some((l) => l.serial === s));
+  const inCart = (i: Item) => lines.reduce((t, l) => (l.item.id === i.id ? t + l.qty : t), 0);
+  const left = (i: Item) => i.qty - inCart(i);
+  const freeBlank = (i: Item) => left(i) - free(i).length;
 
   function add(item: Item) {
-    const serial = free(item).find((s) => s.toLowerCase() === term) ?? free(item)[0];
-    if (!serial) return setError(`${item.name} is out of stock.`);
-    setLines([...lines, { item, serial, price: item.selling_price }]); setQ(""); setError("");
+    if (left(item) < 1) return setError(`${item.name} is out of stock.`);
+    const serial = free(item).find((s) => s.toLowerCase() === term) ?? free(item)[0] ?? "";
+    const same = serial ? -1 : lines.findIndex((l) => l.item.id === item.id && !l.serial);
+    if (same >= 0) update(same, { qty: lines[same].qty + 1 });
+    else setLines([...lines, { key: Math.max(0, ...lines.map((l) => l.key)) + 1, item, serial, qty: 1, price: item.selling_price }]);
+    setQ(""); setError("");
   }
-  const total = Math.round((lines.reduce((t, l) => t + l.price * (1 + l.item.added_tax / 100), 0) + (wants ? delivery.charge : 0)) * 100) / 100;
-  const discount = lines.reduce((t, l) => t + l.item.selling_price - l.price, 0);
+  const total = Math.round((lines.reduce((t, l) => t + l.price * l.qty * (1 + l.item.added_tax / 100), 0) + (wants ? delivery.charge : 0)) * 100) / 100;
+  const discount = lines.reduce((t, l) => t + (l.item.selling_price - l.price) * l.qty, 0);
   const update = (n: number, patch: Partial<Line>) => setLines(lines.map((l, i) => (i === n ? { ...l, ...patch } : l)));
   const set = (k: keyof typeof customer) => (e: React.ChangeEvent<HTMLInputElement>) => setCustomer({ ...customer, [k]: e.target.value });
 
+  const count = lines.reduce((t, l) => t + l.qty, 0);
   const missing = !lines.length ? "Add a product to the bill."
+    : lines.some((l) => !Number.isInteger(l.qty) || l.qty < 1 || left(l.item) < 0) ? "Check the number of units on the bill."
     : !customer.name.trim() || !customer.phone.trim() || !customer.address.trim() ? "Enter the customer's name, phone and address."
     : wants === null ? "Choose whether delivery is needed."
     : wants && !delivery.due_on ? "Choose the delivery date."
@@ -57,7 +66,7 @@ export function Pos({ items, canGoBelowMin }: { items: Item[]; canGoBelowMin: bo
     start(async () => {
       const result = await createSale({
         customer,
-        items: lines.map((l) => ({ product_id: l.item.id, qty: 1, unit_price: l.price, serial: l.serial })),
+        items: lines.map((l) => ({ product_id: l.item.id, qty: l.qty, unit_price: l.price, serial: l.serial || null })),
         payments: second.amount > 0 ? [{ method, amount: total - second.amount }, { method: second.method, amount: second.amount }] : [{ method, amount: total }],
         delivery: wants ? { address: delivery.address.trim() || customer.address, due_on: delivery.due_on, charge: delivery.charge } : null,
       });
@@ -79,20 +88,20 @@ export function Pos({ items, canGoBelowMin }: { items: Item[]; canGoBelowMin: bo
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-4">
           {matches.slice(0, shown).map((i) => {
-            const left = free(i).length, inCart = lines.filter((l) => l.item.id === i.id).length;
+            const more = left(i), added = inCart(i);
             return (
-              <div key={i.id} className={`lift flex flex-col overflow-hidden rounded-2xl border bg-card ${inCart ? "border-gold" : "border-line"}`}>
+              <div key={i.id} className={`lift flex flex-col overflow-hidden rounded-2xl border bg-card ${added ? "border-gold" : "border-line"}`}>
                 <button type="button" onClick={() => setViewing(i)} aria-label={`Details of ${i.name}`} className="flex-1 cursor-pointer text-left">
                   <ProductArt category={i.category} brand={i.brand} className="h-28" />
                   <span className="block p-3 pb-2">
-                    <span className="block text-xs text-muted">{i.brand} · {left} left</span>
+                    <span className="block text-xs text-muted">{i.brand} · {more} left</span>
                     <span className="mt-0.5 line-clamp-2 block min-h-10 text-sm font-semibold">{i.name}</span>
                     <span className="block truncate text-xs text-muted">{i.model}</span>
                     <span className="mt-1 block font-bold tabular-nums text-gold">{pkr(i.selling_price)}</span>
                   </span>
                 </button>
-                <button type="button" onClick={() => add(i)} disabled={!left} className="m-3 mt-0 flex h-10 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-fg transition hover:opacity-90 disabled:opacity-40">
-                  <ShoppingCart className="size-4" />{!left ? "Out of stock" : inCart ? `Add more (${inCart})` : "Add to cart"}
+                <button type="button" onClick={() => add(i)} disabled={more < 1} className="m-3 mt-0 flex h-10 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-fg transition hover:opacity-90 disabled:opacity-40">
+                  <ShoppingCart className="size-4" />{more < 1 ? (added ? `All added (${added})` : "Out of stock") : added ? `Add more (${added})` : "Add to cart"}
                 </button>
               </div>
             );
@@ -100,23 +109,25 @@ export function Pos({ items, canGoBelowMin }: { items: Item[]; canGoBelowMin: bo
         </div>
         {!matches.length && <p className="text-center text-sm text-muted">No product matches.</p>}
         {matches.length > shown && <div className="text-center"><button className="text-sm font-semibold text-gold" onClick={() => setShown(shown + 24)}>Show more ({matches.length - shown})</button></div>}
-        {lines.length > 0 && <a href="#bill" className="sticky bottom-3 z-10 flex items-center justify-between rounded-2xl bg-gold px-5 py-3 font-semibold text-[#0b1d3a] shadow-xl xl:hidden"><span>View bill ({lines.length})</span><span>{pkr(total)}</span></a>}
+        {lines.length > 0 && <a href="#bill" className="sticky bottom-3 z-10 flex items-center justify-between rounded-2xl bg-gold px-5 py-3 font-semibold text-[#0b1d3a] shadow-xl xl:hidden"><span>View bill ({count})</span><span>{pkr(total)}</span></a>}
       </div>
 
       <div id="bill" className="scroll-mt-20 space-y-4">
         <Card className="space-y-3 p-5">
-          {step(1, `Bill (${lines.length})`)}
+          {step(1, `Bill (${count})`)}
           {!lines.length && <p className="flex flex-col items-center gap-2 py-6 text-sm text-muted"><ShoppingBag className="size-8 text-gold" />Press “Add to cart” on a product.</p>}
           {lines.map((l, n) => (
-            <div key={l.serial} className="rounded-xl border border-line p-3">
+            <div key={l.key} className="rounded-xl border border-line p-3">
               <div className="flex gap-3">
                 <ProductArt category={l.item.category} brand={l.item.brand} className="size-12 shrink-0 rounded-lg" />
                 <div className="min-w-0 flex-1 text-sm"><p className="font-semibold">{l.item.name}</p><p className="text-xs text-muted">{l.item.model} · list {pkr(l.item.selling_price)}{!canGoBelowMin && ` · lowest ${pkr(l.item.min_selling_price)}`}</p></div>
                 <button aria-label="Remove" className="self-start text-danger" onClick={() => setLines(lines.filter((_, i) => i !== n))}><Trash2 className="size-4" /></button>
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <Select label="Serial" value={l.serial} onChange={(e) => update(n, { serial: e.target.value })} options={[l.serial, ...free(l.item)].map((s) => [s, s])} />
-                <Field label="Price" type="number" value={l.price} min={canGoBelowMin ? 0 : l.item.min_selling_price} max={l.item.selling_price} onChange={(e) => update(n, { price: Number(e.target.value) })} />
+                {l.item.serials.length > 0 && <Select label="Serial" value={l.serial} onChange={(e) => update(n, { serial: e.target.value, qty: 1 })}
+                  options={[...(l.serial ? [l.serial] : []), ...free(l.item), ...(!l.serial || freeBlank(l.item) > 0 ? [""] : [])].map((s) => [s, s || "No serial number"])} />}
+                {!l.serial && <Field label="Units" type="number" value={l.qty || ""} min={1} max={l.qty + freeBlank(l.item)} onChange={(e) => update(n, { qty: Math.min(Number(e.target.value), l.qty + freeBlank(l.item)) })} />}
+                <Field label={l.qty > 1 ? "Price each" : "Price"} type="number" value={l.price} min={canGoBelowMin ? 0 : l.item.min_selling_price} max={l.item.selling_price} onChange={(e) => update(n, { price: Number(e.target.value) })} />
               </div>
             </div>
           ))}
@@ -162,7 +173,7 @@ export function Pos({ items, canGoBelowMin }: { items: Item[]; canGoBelowMin: bo
           <Button className="h-13 w-full text-base" disabled={pending || !!missing} onClick={pay}>{pending ? "Saving…" : "Complete sale"}</Button>
         </Card>
       </div>
-      {viewing && <ProductDetails item={viewing} available={free(viewing)} inCart={lines.filter((l) => l.item.id === viewing.id).length} onAdd={() => add(viewing)} onClose={() => setViewing(null)} />}
+      {viewing && <ProductDetails item={viewing} available={left(viewing)} serials={free(viewing)} inCart={inCart(viewing)} onAdd={() => add(viewing)} onClose={() => setViewing(null)} />}
     </div>
   );
 }

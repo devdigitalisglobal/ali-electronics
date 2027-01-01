@@ -29,3 +29,14 @@ export async function requireProfile(allowed?: Role[]) {
   if (allowed && !allowed.includes(profile.role)) redirect("/dashboard");
   return { supabase, profile: profile as { full_name: string; role: Role } };
 }
+
+/** Reads every row of a query. Supabase returns at most 1,000 per request, so long lists come in pages. */
+export async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const size = 1000, all: T[] = [];
+  for (let from = 0; ; from += size) {
+    const { data, error } = await page(from, from + size - 1);
+    if (error) throw error;
+    all.push(...(data ?? []));
+    if ((data?.length ?? 0) < size) return all;
+  }
+}

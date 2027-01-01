@@ -3,7 +3,7 @@
 Management system for an electronics and home appliance store. **In progress.**
 
 ## Built
-Login and roles, dashboard with charts, products (list, add, edit), POS with serial numbers and split payment, invoices (A4 / 80mm, print to PDF, WhatsApp text), customers, suppliers and payments, stock receiving and removal, deliveries, warranty claims, expenses and daily cash, sales/profit/tax report with CSV export, shop profile, demo data with one-click removal.
+Login and roles, dashboard with charts, products (list, add, edit), POS with serial numbers and split payment, invoices (A4 / 80mm, print to PDF, WhatsApp text), customers, suppliers and payments, stock by supplier (several products per purchase, optional serial numbers) and removal by quantity, deliveries, warranty claims, expenses and daily cash, sales/profit/tax report with CSV export, shop profile, demo data with one-click removal.
 
 ## Not built yet
 Returns, exchanges and refunds, quotations, hold/resume, advance booking, discount approval, user management, targets and commission, two-factor login, audit log screen, barcode labels, Excel import, product images, purchase returns, stock count, branches, other reports, scheduled low-stock check, backups, FBR.
