@@ -3,6 +3,7 @@ import { Badge, PageHeader, Section, Stats, Table } from "@/components/ui";
 import { fetchAll, requireProfile } from "@/lib/supabase/server";
 import { day, isoDay, one, pkr } from "@/lib/utils";
 import { ReceivePurchase } from "./receive";
+import { StockList } from "./stock-list";
 import { TakeOut } from "./take-out";
 
 type Named = { name: string };
@@ -14,7 +15,7 @@ export default async function Inventory() {
   const [suppliers, rows, moves, out, bought, arrived] = await Promise.all([
     supabase.from("suppliers").select("id, name").order("name"),
     fetchAll((from, to) => supabase.from("products").select("id, name, model, sku, barcode, active, min_stock, brands(name), categories(name), stock_levels(qty), product_costs(purchase_price)").order("name").order("id").range(from, to)),
-    supabase.from("stock_movements").select("id, qty, kind, reason, ref_id, created_at, products(name, model), serial_units(serial, purchase_items(purchases(suppliers(name))))").order("id", { ascending: false }).limit(100),
+    supabase.from("stock_movements").select("id, qty, kind, reason, ref_id, created_at, product_id, products(name, model), serial_units(serial, purchase_items(purchases(suppliers(name))))").order("id", { ascending: false }).limit(100),
     supabase.from("serial_units").select("id", { count: "exact", head: true }).in("status", ["damaged", "display"]),
     supabase.from("purchases").select("id, invoice_no, purchased_on, total, suppliers(name), purchase_items(qty, products(name, model))").order("purchased_on", { ascending: false }).limit(30),
     admin ? { data: [], error: null } : supabase.rpc("stock_arrivals"),
@@ -31,6 +32,7 @@ export default async function Inventory() {
   const from = refs.length ? await supabase.from("purchases").select("id, suppliers(name)").in("id", refs) : { data: [], error: null };
   if (from.error) throw from.error;
   const supplierOf = new Map(from.data.map((p) => [p.id, one(p.suppliers as unknown as Named)?.name]));
+  const left = new Map(products.map((p) => [p.id, p.qty]));
   const arrivalsTable = !admin && (
     <Table title="Stock arrivals" head={["Arrived on", "Product", "Pieces arrived", "Still in stock"]} empty={!arrivals.length}>
       {arrivals.slice(0, 40).map((a) => <tr key={a.arrived_on + a.product_id}><td className="whitespace-nowrap">{day(a.arrived_on)}</td><td className="font-medium">{a.name} <span className="font-normal text-muted">{a.model}</span></td><td><Badge tone="green">{`+${a.pieces}`}</Badge></td><td className="font-bold tabular-nums">{a.in_stock}</td></tr>)}
@@ -54,6 +56,7 @@ export default async function Inventory() {
         <Section title="Take units out" sub={admin ? "Damaged, display or return to supplier" : "Damaged or display items"} icon={<PackageMinus />} className="overflow-visible"><TakeOut products={products} admin={admin} /></Section>
         {arrivalsTable}
       </div>
+      <StockList products={products.filter((p) => p.active || p.qty > 0)} />
       {admin && <Table title="Recent purchases" head={["Date", "Supplier", "Invoice", "Products", "Units", "Total"]} empty={!bought.data?.length}>
         {bought.data?.map((b) => {
           const items = b.purchase_items as unknown as { qty: number; products: { name: string; model: string } }[];
@@ -64,11 +67,11 @@ export default async function Inventory() {
           );
         })}
       </Table>}
-      <Table title="Movement history" head={["Date", "Product", ...(admin ? ["Supplier"] : []), "Serial", "Type", "Qty", "Reason"]} empty={!moves.data?.length}>
+      <Table title="Movement history" head={["Date", "Product", ...(admin ? ["Supplier"] : []), "Serial", "Type", "Units moved", "Stock now", "Reason"]} empty={!moves.data?.length}>
         {moves.data?.map((m) => {
           const p = one(m.products as unknown as { name: string; model: string });
           const u = one(m.serial_units as unknown as { serial: string | null; purchase_items: { purchases: { suppliers: Named } } });
-          return <tr key={m.id}><td className="whitespace-nowrap">{day(m.created_at)}</td><td>{p?.name} <span className="text-muted">{p?.model}</span></td>{admin && <td>{one(one(one(u?.purchase_items)?.purchases)?.suppliers)?.name ?? supplierOf.get(m.ref_id ?? "")}</td>}<td>{u?.serial}</td><td><Badge tone={m.qty < 0 ? "red" : "green"}>{m.kind.replaceAll("_", " ")}</Badge></td><td className="font-bold tabular-nums">{m.qty > 0 ? `+${m.qty}` : m.qty}</td><td className="text-muted">{m.reason}</td></tr>;
+          return <tr key={m.id}><td className="whitespace-nowrap">{day(m.created_at)}</td><td>{p?.name} <span className="text-muted">{p?.model}</span></td>{admin && <td>{one(one(one(u?.purchase_items)?.purchases)?.suppliers)?.name ?? supplierOf.get(m.ref_id ?? "")}</td>}<td>{u?.serial}</td><td><Badge tone={m.qty < 0 ? "red" : "green"}>{m.kind.replaceAll("_", " ")}</Badge></td><td className="whitespace-nowrap font-bold tabular-nums">{Math.abs(m.qty)} {m.qty > 0 ? "in" : "out"}</td><td>{left.get(m.product_id) ? <span className="font-bold tabular-nums">{left.get(m.product_id)}</span> : <Badge tone="red">0 · Out of stock</Badge>}</td><td className="text-muted">{m.reason}</td></tr>;
         })}
       </Table>
     </div>
