@@ -1,12 +1,16 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 /** Details popup with a navy header. Closes with the button, Esc or a click outside. */
 export function Modal({ label, header, onClose, children }: { label: string; header: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => ref.current?.showModal(), []);
-  return (
+  const inBrowser = useSyncExternalStore(() => () => {}, () => true, () => false);
+  useEffect(() => { if (inBrowser) ref.current?.showModal(); }, [inBrowser]);
+  if (!inBrowser) return null;
+  // Lives on the page body: if the list behind it is reordered, a popup inside the list would lose its place.
+  return createPortal(
     <dialog ref={ref} aria-label={label} onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}
       className="m-auto max-h-[92vh] w-[min(94vw,46rem)] overflow-y-auto rounded-3xl border border-line bg-card p-0 text-left text-sm font-normal text-fg shadow-2xl backdrop:bg-[#050c18]/70 backdrop:backdrop-blur-sm">
       <div className="rise">
@@ -17,7 +21,8 @@ export function Modal({ label, header, onClose, children }: { label: string; hea
         </div>
         <div className="space-y-5 p-6">{children}</div>
       </div>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 export function Fact({ label, children }: { label: string; children: React.ReactNode }) {

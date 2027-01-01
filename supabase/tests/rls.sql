@@ -182,3 +182,21 @@ select pg_temp.expect('select count(*) from deliveries where num_nonnulls(assign
 set test.uid = '00000000-0000-0000-0000-00000000000b';
 select pg_temp.expect($q$with u as (update deliveries set status = 'delivered' returning 1) select count(*) from u$q$, 0);
 reset role;
+
+-- typed delivery times are kept; untyped ones are stamped
+set role authenticated; set test.uid = '00000000-0000-0000-0000-00000000000a';
+update deliveries set assigned_to = 'Amir', assigned_at = '2026-12-01 10:00+05', status = 'delivered', out_at = '2026-12-01 11:00+05', delivered_at = '2026-12-01 12:00+05';
+select pg_temp.expect($q$select count(*) from deliveries where assigned_at = '2026-12-01 10:00+05' and out_at = '2026-12-01 11:00+05' and delivered_at = '2026-12-01 12:00+05'$q$, 1);
+update deliveries set delivered_at = '2026-12-02 12:00+05';
+select pg_temp.expect($q$select count(*) from deliveries where delivered_at = '2026-12-02 12:00+05'$q$, 1);
+update deliveries set status = 'pending', assigned_to = null;
+select pg_temp.expect('select count(*) from deliveries where num_nonnulls(assigned_at, out_at, delivered_at) = 0', 1);
+
+-- a supplier cannot be paid more than is owed (Second: 3 x 600 = 1800)
+select pg_temp.denied($q$insert into supplier_payments(supplier_id, amount, method) values ('40000000-0000-0000-0000-000000000002', 1801, 'cash')$q$);
+insert into supplier_payments(supplier_id, amount, method) values ('40000000-0000-0000-0000-000000000002', 1000, 'cash');
+select pg_temp.denied($q$insert into supplier_payments(supplier_id, amount, method) values ('40000000-0000-0000-0000-000000000002', 801, 'cash')$q$);
+select pg_temp.denied($q$update supplier_payments set amount = 1801$q$);
+insert into supplier_payments(supplier_id, amount, method) values ('40000000-0000-0000-0000-000000000002', 800, 'cash');
+select pg_temp.denied($q$insert into supplier_payments(supplier_id, amount, method) values ('40000000-0000-0000-0000-000000000002', 1, 'cash')$q$);
+reset role;

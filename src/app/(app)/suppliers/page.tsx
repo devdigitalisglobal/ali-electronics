@@ -1,9 +1,10 @@
 import { CheckCircle2, ShoppingBag, UserPlus, Wallet, Warehouse } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
-import { Card, Empty, Field, PageHeader, Person, Section, Select, Stats } from "@/components/ui";
-import { addSupplier, addSupplierPayment } from "@/lib/actions";
+import { Card, Empty, Field, PageHeader, Person, Section, Stats } from "@/components/ui";
+import { addSupplier } from "@/lib/actions";
 import { requireProfile } from "@/lib/supabase/server";
 import { pkr } from "@/lib/utils";
+import { PaymentForm } from "./payment";
 
 export default async function Suppliers() {
   const { supabase } = await requireProfile(["admin", "manager"]);
@@ -12,6 +13,7 @@ export default async function Suppliers() {
   const sum = (a: Record<string, number>[], k: string) => a.reduce((t, r) => t + Number(r[k]), 0);
   const list = data.map((s) => ({ ...s, bought: sum(s.purchases, "total"), paid: sum(s.supplier_payments, "amount") }));
   const bought = list.reduce((t, s) => t + s.bought, 0), paid = list.reduce((t, s) => t + s.paid, 0);
+  const owed = list.reduce((t, s) => t + Math.max(0, s.bought - s.paid), 0), over = list.reduce((t, s) => t + Math.max(0, s.paid - s.bought), 0);
   return (
     <div className="space-y-5">
       <PageHeader title="Suppliers" sub="Purchases, payments and balance owed" icon={<Warehouse />} />
@@ -19,7 +21,7 @@ export default async function Suppliers() {
         { label: "Suppliers", value: list.length, icon: <Warehouse /> },
         { label: "Purchased", value: pkr(bought), icon: <ShoppingBag />, tone: "blue" },
         { label: "Paid", value: pkr(paid), icon: <CheckCircle2 />, tone: "green" },
-        { label: "Balance owed", value: pkr(bought - paid), icon: <Wallet />, tone: "red" },
+        { label: "Balance owed", value: pkr(owed), icon: <Wallet />, tone: "red", hint: over > 0 ? `${pkr(over)} paid extra` : undefined },
       ]} />
       {!list.length && <Card className="p-0"><Empty text="No suppliers yet." /></Card>}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -31,15 +33,13 @@ export default async function Suppliers() {
               <p><span className="block text-xs text-muted">Paid</span><span className="font-semibold tabular-nums">{pkr(s.paid)}</span></p>
             </div>
             <div className="mt-3 h-2 rounded-full bg-line"><div className="h-full rounded-full bg-gradient-to-r from-gold to-emerald-500" style={{ width: `${s.bought ? Math.min(100, (s.paid / s.bought) * 100) : 0}%` }} /></div>
-            <p className="mt-4 flex items-center justify-between border-t border-line pt-3"><span className="text-xs uppercase tracking-wider text-muted">Balance owed</span><span className="text-lg font-bold tabular-nums text-gold">{pkr(s.bought - s.paid)}</span></p>
+            <p className="mt-4 flex items-center justify-between border-t border-line pt-3"><span className="text-xs uppercase tracking-wider text-muted">{s.paid > s.bought ? "Paid extra" : "Balance owed"}</span><span className={`text-lg font-bold tabular-nums ${s.paid > s.bought ? "text-danger" : "text-gold"}`}>{pkr(Math.abs(s.bought - s.paid))}</span></p>
           </Card>
         ))}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Section title="New supplier" icon={<UserPlus />}><ActionForm action={addSupplier} submit="Add supplier" className="grid gap-3 sm:grid-cols-2"><Field name="name" label="Name" required /><Field name="phone" label="Phone" /><Field name="address" label="Address" /><Field name="ntn" label="NTN" /></ActionForm></Section>
-        <Section title="Record a payment" icon={<Wallet />}><ActionForm action={addSupplierPayment} submit="Record payment" className="grid gap-3 sm:grid-cols-2">
-          <Select name="supplier_id" label="Supplier" options={data.map((s) => [s.id, s.name])} /><Field name="amount" label="Amount" type="number" min="1" required />
-          <Select name="method" label="Method" options={[["cash", "Cash"], ["bank", "Bank"], ["card", "Card"], ["wallet", "Wallet"]]} /></ActionForm></Section>
+        <Section title="Record a payment" icon={<Wallet />}><PaymentForm suppliers={list.map((s) => ({ id: s.id, name: s.name, owed: s.bought - s.paid }))} /></Section>
       </div>
     </div>
   );

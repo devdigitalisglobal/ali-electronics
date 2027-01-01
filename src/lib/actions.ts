@@ -64,10 +64,11 @@ export async function addSupplier(_: Result, form: FormData) {
   return done("/suppliers", (await supabase.from("suppliers").insert(p.data)).error, "Supplier added.");
 }
 
-export async function addSupplierPayment(_: Result, form: FormData) {
+export async function addSupplierPayment(_: Result, form: FormData): Promise<Result> {
   const { supabase } = await requireProfile([...managers]);
-  const p = parse(z.object({ supplier_id: id, amount: money, method }), form);
+  const p = parse(z.object({ supplier_id: id, amount: money.refine((v) => v > 0), method }), form);
   if (!p.data) return { error: p.error };
+  // The database refuses anything above the balance owed and says how much is extra.
   return done("/suppliers", (await supabase.from("supplier_payments").insert(p.data)).error, "Payment recorded.");
 }
 
@@ -145,12 +146,22 @@ export async function findStock(input: { product_id: string } | { serial: string
   };
 }
 
+// Times are typed in Pakistan time, which has no summer clock change.
+const moment = z.union([z.literal("").transform(() => null), z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).transform((v) => `${v}:00+05:00`)]).default(null);
 export async function updateDelivery(_: Result, form: FormData): Promise<Result> {
   const { supabase } = await requireProfile([...managers]);
-  const p = parse(z.object({ id, status: z.enum(["pending", "out_for_delivery", "delivered", "installed", "cancelled"]), assigned_to: optional }), form);
+  const p = parse(z.object({ id, status: z.enum(["pending", "out_for_delivery", "delivered", "installed", "cancelled"]), assigned_to: optional, assigned_at: moment, out_at: moment, delivered_at: moment }), form);
   if (!p.data) return { error: p.error };
-  const { id: rowId, ...values } = p.data;
-  return done("/deliveries", (await supabase.from("deliveries").update(values).eq("id", rowId)).error);
+  const { id: rowId, out_at, delivered_at, ...values } = p.data;
+  const steps = ([["Assigned", values.assigned_at], ["Out for delivery", out_at], ["Delivered", delivered_at]] as const).flatMap(([name, at]) => (at ? [{ name, at: Date.parse(at) }] : []));
+  for (const [i, s] of steps.entries()) {
+    if (Number.isNaN(s.at)) return { error: `Check the "${s.name}" date and time.` };
+    if (s.at > Date.now() + 5 * 60_000) return { error: `The "${s.name}" time is in the future.` };
+    if (i && s.at < steps[i - 1].at) return { error: `"${s.name}" cannot be before "${steps[i - 1].name}".` };
+  }
+  // A cancelled delivery keeps whatever had already been recorded.
+  const row = values.status === "cancelled" ? values : { ...values, out_at, delivered_at };
+  return done("/deliveries", (await supabase.from("deliveries").update(row).eq("id", rowId)).error);
 }
 
 export type CustomerBill = { id: string; invoice_no: string; sold_at: string; total: number; methods: string; delivery: string | null; items: { description: string; qty: number; serial: string | null }[] };

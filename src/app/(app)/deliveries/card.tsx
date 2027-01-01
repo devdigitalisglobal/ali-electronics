@@ -1,37 +1,22 @@
 "use client";
 import Link from "next/link";
-import { startTransition, useActionState, useState } from "react";
+import { useState } from "react";
 import { CalendarDays, CheckCircle2, ClipboardList, MapPin, MessageCircle, Package, Phone, Truck, UserRound, Wrench, XCircle } from "lucide-react";
-import { Badge, Card, Person, type Tone } from "@/components/ui";
+import { Badge, Button, Card, Person, type Tone } from "@/components/ui";
 import { Fact, Modal, waLink } from "@/components/ui/modal";
-import { updateDelivery } from "@/lib/actions";
 import { day, dayTime } from "@/lib/utils";
+import { UpdateForm } from "./update-form";
 
 export type Delivery = { id: string; sale_id: string; address: string; due_on: string; assigned_to: string | null; status: string; overdue: boolean;
   assigned_at?: string | null; out_at?: string | null; delivered_at?: string | null; installed_at?: string | null; cancelled_at?: string | null;
   invoice_no: string; sold_at: string; customer: { name: string; phone: string } | null; items: { description: string; qty: number; serial: string | null }[] };
 const tones: Record<string, Tone> = { pending: "gold", out_for_delivery: "blue", delivered: "green", installed: "green", cancelled: "red" };
 const text = (s: string) => s.replaceAll("_", " ");
-const box = "h-10 min-w-0 rounded-xl border border-line bg-card px-3 text-sm outline-none focus:border-gold";
-
-function UpdateForm({ d }: { d: Delivery }) {
-  const [state, run, pending] = useActionState(updateDelivery, null);
-  return (
-    <form className="grid grid-cols-[1fr_1fr_auto] gap-2" onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget); startTransition(() => run(data)); }}>
-      <input type="hidden" name="id" value={d.id} />
-      <select name="status" defaultValue={d.status} aria-label="Status" className={box}>{Object.keys(tones).map((s) => <option key={s} value={s}>{text(s)}</option>)}</select>
-      <input name="assigned_to" defaultValue={d.assigned_to ?? ""} placeholder="Driver name" aria-label="Driver name" className={box} />
-      <button disabled={pending} className="rounded-xl bg-primary px-4 text-sm font-semibold text-primary-fg disabled:opacity-50">{pending ? "Saving…" : "Save"}</button>
-      {state?.error && <p role="alert" className="col-span-full text-sm text-danger">{state.error}</p>}
-    </form>
-  );
-}
-
-export function DeliveryCard({ delivery: d, canEdit }: { delivery: Delivery; canEdit: boolean }) {
-  const [open, setOpen] = useState(false);
+export function DeliveryCard({ delivery: d, canEdit, startOpen }: { delivery: Delivery; canEdit: boolean; startOpen: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const name = d.customer?.name ?? "Walk-in";
   // Redrawn after each save, so the boxes always show what is really stored.
-  const form = canEdit && <UpdateForm key={`${d.status}|${d.assigned_to}`} d={d} />;
+  const form = canEdit && <UpdateForm key={[d.status, d.assigned_to, d.assigned_at, d.out_at, d.delivered_at].join("|")} d={d} />;
   const arrived = d.status === "delivered" || d.status === "installed";
   const left = arrived || d.status === "out_for_delivery" || !!d.out_at;
   const when = (at?: string | null) => (at ? dayTime(at) : "Date not recorded");
@@ -51,11 +36,13 @@ export function DeliveryCard({ delivery: d, canEdit }: { delivery: Delivery; can
         <Person name={name} sub={d.customer?.phone && <span className="flex items-center gap-1"><Phone className="size-3" />{d.customer.phone}</span>} />
         <span className="block space-y-2 rounded-xl bg-bg p-3 text-sm">
           <span className="flex gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-gold" />{d.address}</span>
-          <span className="flex gap-2"><CalendarDays className="mt-0.5 size-4 shrink-0 text-gold" />{arrived && d.delivered_at ? `Delivered ${day(d.delivered_at)}` : `Due ${day(d.due_on)}`}{d.overdue && <Badge tone="red">Overdue</Badge>}</span>
-          <span className="flex gap-2"><Truck className="mt-0.5 size-4 shrink-0 text-gold" />{d.assigned_to ?? <span className="text-muted">No driver assigned</span>}</span>
+          <span className="flex gap-2"><CalendarDays className="mt-0.5 size-4 shrink-0 text-gold" />Due {day(d.due_on)}{d.overdue && <Badge tone="red">Overdue</Badge>}</span>
+          <span className="flex gap-2"><Truck className="mt-0.5 size-4 shrink-0 text-gold" /><span>{d.assigned_to ?? <span className="text-muted">No driver assigned</span>}{d.assigned_to && <span className="block text-xs text-muted">Assigned: {when(d.assigned_at)}</span>}</span></span>
+          {left && !arrived && <span className="flex gap-2"><ClipboardList className="mt-0.5 size-4 shrink-0 text-gold" /><span>Out for delivery<span className="block text-xs text-muted">{when(d.out_at)}</span></span></span>}
+          {arrived && <span className="flex gap-2"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /><span>Delivered<span className="block text-xs text-muted">{when(d.delivered_at)}</span></span></span>}
         </span>
       </button>
-      {form}
+      {canEdit && <Button type="button" className="h-10 w-full" onClick={() => setOpen(true)}>Update delivery</Button>}
       {open && (
         <Modal label={`Delivery ${d.invoice_no}`} onClose={() => setOpen(false)} header={
           <div className="flex items-center gap-4">
@@ -66,8 +53,8 @@ export function DeliveryCard({ delivery: d, canEdit }: { delivery: Delivery; can
         }>
           <div className="grid gap-3 sm:grid-cols-3">
             <Fact label="Driver">{d.assigned_to ?? "Not assigned"}</Fact>
-            <Fact label="Out for delivery">{left ? (d.out_at ? day(d.out_at) : "Date not recorded") : "Not yet"}</Fact>
-            <Fact label="Delivered">{arrived ? (d.delivered_at ? day(d.delivered_at) : "Date not recorded") : "Not yet"}</Fact>
+            <Fact label="Out for delivery">{left ? when(d.out_at) : "Not yet"}</Fact>
+            <Fact label="Delivered">{arrived ? when(d.delivered_at) : "Not yet"}</Fact>
           </div>
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
@@ -87,7 +74,7 @@ export function DeliveryCard({ delivery: d, canEdit }: { delivery: Delivery; can
               <Link href={`/sales/${d.sale_id}`} className="inline-block font-semibold text-gold hover:underline">Open the bill</Link>
             </div>
           </div>
-          {form && <div className="rounded-2xl bg-bg p-4"><p className="mb-2 font-semibold">Update this delivery</p>{form}</div>}
+          {form && <div className="rounded-2xl bg-bg p-4"><p className="mb-3 font-semibold">Update this delivery</p>{form}</div>}
         </Modal>
       )}
     </Card>

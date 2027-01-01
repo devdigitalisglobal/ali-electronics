@@ -4,6 +4,7 @@ import { ProductArt } from "@/components/product-art";
 import { Badge, Card } from "@/components/ui";
 import { fetchAll, requireProfile } from "@/lib/supabase/server";
 import { day, isoDay, one, pkr } from "@/lib/utils";
+import { DeliveryReminders } from "./reminders";
 import { SalesOverview, type Period, type PeriodKey } from "./overview";
 
 type Sale = { id: string; invoice_no: string; sold_at: string; total: number; customers: { name: string } | null };
@@ -13,15 +14,16 @@ export default async function Dashboard() {
   const staff = profile.role !== "salesman";
   const monthStart = isoDay().slice(0, 8) + "01";
   // A salesman gets only his own sales, deliveries and claims.
-  const [overview, recent, products, deliveries, claims, expenses] = await Promise.all([
+  const [overview, recent, products, deliveries, claims, expenses, due] = await Promise.all([
     supabase.rpc("sales_overview"),
     supabase.from("sales").select("id, invoice_no, sold_at, total, customers(name)").order("sold_at", { ascending: false }).limit(6),
     fetchAll((from, to) => supabase.from("products").select("id, name, model, min_stock, brands(name), categories(name), stock_levels(qty), product_costs(purchase_price)").eq("active", true).order("id").range(from, to)),
     supabase.from("deliveries").select("id", { count: "exact", head: true }).in("status", ["pending", "out_for_delivery"]),
     supabase.from("warranty_claims").select("id", { count: "exact", head: true }).not("stage", "in", "(returned,rejected)"),
     supabase.from("expenses").select("amount").gte("spent_on", monthStart),
+    supabase.from("deliveries").select("id, due_on, assigned_to, status, address, sales(invoice_no, customers(name))").in("status", ["pending", "out_for_delivery"]).lte("due_on", isoDay(-1)).order("due_on").order("id").limit(100),
   ]);
-  for (const r of [overview, recent, deliveries, claims, expenses]) if (r.error) throw r.error;
+  for (const r of [overview, recent, deliveries, claims, expenses, due]) if (r.error) throw r.error;
   const rows = (recent.data ?? []) as unknown as Sale[];
   const periods = overview.data as Record<PeriodKey | "calendar", Period>;
   const month = periods.calendar;
@@ -51,6 +53,10 @@ export default async function Dashboard() {
   return (
     <div className="space-y-6">
       <SalesOverview periods={periods} mine={!staff} date={day(new Date())} greeting={`${greeting}, ${profile.full_name}`}>
+      <DeliveryReminders list={(due.data ?? []).map(({ sales, ...d }) => {
+        const sale = one(sales as unknown as { invoice_no: string; customers: { name: string } | null });
+        return { ...d, invoice_no: sale?.invoice_no ?? "", name: one(sale?.customers)?.name ?? "Walk-in" };
+      })} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map(([label, value, hint, Icon, tone, href], i) => (
           <Link key={label} href={href} className="rise" style={{ animationDelay: `${i * 40}ms` }}>
