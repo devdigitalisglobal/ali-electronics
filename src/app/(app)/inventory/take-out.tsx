@@ -10,7 +10,8 @@ import { pkr } from "@/lib/utils";
 
 const statuses: [string, string][] = [["damaged", "Damaged"], ["display", "Display item"], ["returned_to_supplier", "Returned to supplier"]];
 
-export function TakeOut({ products }: { products: StockProduct[] }) {
+/** A branch manager sees no supplier or cost, and cannot return units to a supplier. */
+export function TakeOut({ products, admin }: { products: StockProduct[]; admin: boolean }) {
   const [productId, setProductId] = useState("");
   const [units, setUnits] = useState<StockUnit[]>([]);
   const [qty, setQty] = useState("1");
@@ -54,19 +55,19 @@ export function TakeOut({ products }: { products: StockProduct[] }) {
         <div className="rounded-2xl border border-line">
           <div className="flex items-center gap-3 p-4">
             <ProductArt category={product.category} brand={product.brand} className="size-16 shrink-0 rounded-xl" />
-            <div className="min-w-0 flex-1"><p className="text-xs font-semibold text-gold">{product.brand} · {product.category}</p><p className="font-semibold leading-snug">{product.name}</p><p className="truncate text-xs text-muted">{product.model} · cost {pkr(product.cost)}</p></div>
+            <div className="min-w-0 flex-1"><p className="text-xs font-semibold text-gold">{product.brand} · {product.category}</p><p className="font-semibold leading-snug">{product.name}</p><p className="truncate text-xs text-muted">{product.model}{product.cost !== null && ` · cost ${pkr(product.cost)}`}</p></div>
             <button type="button" aria-label="Choose another product" onClick={clear} className="self-start rounded-full border border-line p-1.5 hover:border-gold"><X className="size-3.5" /></button>
           </div>
           <dl className="divide-y divide-line border-t border-line text-sm">
             <div className="flex justify-between gap-3 px-4 py-2.5 font-semibold"><dt>In stock</dt><dd className="tabular-nums">{units.length}</dd></div>
-            {[...bySupplier.values()].map((s) => <div key={s.id ?? ""} className="flex justify-between gap-3 px-4 py-2.5 text-muted"><dt>From {s.name}</dt><dd className="tabular-nums">{s.qty}</dd></div>)}
+            {admin && [...bySupplier.values()].map((s) => <div key={s.id ?? ""} className="flex justify-between gap-3 px-4 py-2.5 text-muted"><dt>From {s.name}</dt><dd className="tabular-nums">{s.qty}</dd></div>)}
           </dl>
         </div>
         {!units.length ? <p className="text-sm text-muted">This product is out of stock, so there is nothing to take out.</p> : <>
-          {bySupplier.size > 1 && <Select label="Bought from" value={supplier} onChange={(e) => { setSupplier(e.target.value); setPicked([]); }} options={[["", "Any supplier (oldest first)"], ...[...bySupplier.values()].flatMap((s): [string, string][] => (s.id ? [[s.id, `${s.name} (${s.qty})`]] : []))]} />}
+          {admin && bySupplier.size > 1 && <Select label="Bought from" value={supplier} onChange={(e) => { setSupplier(e.target.value); setPicked([]); }} options={[["", "Any supplier (oldest first)"], ...[...bySupplier.values()].flatMap((s): [string, string][] => (s.id ? [[s.id, `${s.name} (${s.qty})`]] : []))]} />}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Units to take out" type="number" min="1" max={pool.length} value={picked.length ? picked.length : qty} disabled={picked.length > 0} onChange={(e) => setQty(e.target.value)} />
-            <Select label="Move to" value={status} onChange={(e) => setStatus(e.target.value)} options={statuses} />
+            <Select label="Move to" value={status} onChange={(e) => setStatus(e.target.value)} options={admin ? statuses : statuses.slice(0, 2)} />
           </div>
           {serials.length > 0 && <div className="space-y-2"><p className="text-sm font-medium">Exact serial numbers <span className="font-normal text-muted">(optional)</span></p>
             <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">{serials.map((s) => <button key={s} type="button" aria-pressed={picked.includes(s)} onClick={() => setPicked(picked.includes(s) ? picked.filter((x) => x !== s) : [...picked, s])} className={`rounded-lg border px-2.5 py-1 font-mono text-xs ${picked.includes(s) ? "border-gold bg-gold/15 text-gold" : "border-line text-muted hover:border-gold"}`}>{s}</button>)}</div></div>}

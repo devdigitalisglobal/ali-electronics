@@ -11,7 +11,7 @@ type Sale = { id: string; invoice_no: string; sold_at: string; total: number; cu
 
 export default async function Dashboard() {
   const { supabase, profile } = await requireProfile();
-  const staff = profile.role !== "salesman";
+  const staff = profile.role !== "salesman", admin = profile.role === "admin";
   const monthStart = isoDay().slice(0, 8) + "01";
   // A salesman gets only his own sales, deliveries and claims.
   const [overview, recent, products, deliveries, claims, expenses, due] = await Promise.all([
@@ -27,7 +27,7 @@ export default async function Dashboard() {
   const rows = (recent.data ?? []) as unknown as Sale[];
   const periods = overview.data as Record<PeriodKey | "calendar", Period>;
   const month = periods.calendar;
-  const gross = month.profit ?? 0;
+  const gross = month.profit ?? 0; // Only the admin gets profit and costs from the database.
   const net = gross - (expenses.data ?? []).reduce((t, e) => t + Number(e.amount), 0);
 
   const stock = products.map((p) => ({ ...p, qty: one(p.stock_levels as unknown as { qty: number })?.qty ?? 0, cost: one(p.product_costs as unknown as { purchase_price: number })?.purchase_price ?? 0 }));
@@ -41,9 +41,10 @@ export default async function Dashboard() {
     [staff ? "Sales this month" : "My sales this month", pkr(month.total), `${month.invoices} invoices`, CalendarDays, "bg-gold/15 text-gold", "/sales"],
     ...(staff ? [
       ["Average bill", pkr(month.invoices ? month.total / month.invoices : 0), "This month", ShoppingCart, "bg-sky-500/15 text-sky-500", "/sales"],
-      ["Gross profit", pkr(gross), "This month, excl. tax", TrendingUp, "bg-emerald-500/15 text-emerald-500", "/reports"],
+      ...(admin ? [["Gross profit", pkr(gross), "This month, excl. tax", TrendingUp, "bg-emerald-500/15 text-emerald-500", "/reports"],
       ["Net profit", pkr(net), "After expenses", Wallet, "bg-blue-500/15 text-blue-500", "/reports"],
-      ["Stock value", pkr(stock.reduce((t, p) => t + p.qty * Number(p.cost), 0)), `${stock.reduce((t, p) => t + p.qty, 0)} units at cost`, Boxes, "bg-violet-500/15 text-violet-500", "/inventory"],
+      ["Stock value", pkr(stock.reduce((t, p) => t + p.qty * Number(p.cost), 0)), `${stock.reduce((t, p) => t + p.qty, 0)} units at cost`, Boxes, "bg-violet-500/15 text-violet-500", "/inventory"]]
+        : [["Units in stock", stock.reduce((t, p) => t + p.qty, 0), "All products", Boxes, "bg-violet-500/15 text-violet-500", "/inventory"]]),
       ["Low stock", low.length, "At or below minimum", AlertTriangle, "bg-rose-500/15 text-rose-500", "/products"],
     ] as Kpi[] : []),
     ["Pending deliveries", deliveries.count ?? 0, "Not yet delivered", Truck, "bg-orange-500/15 text-orange-500", "/deliveries"],

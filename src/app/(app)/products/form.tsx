@@ -6,7 +6,7 @@ import { requireProfile } from "@/lib/supabase/server";
 import { one } from "@/lib/utils";
 
 export async function ProductForm({ id }: { id?: string }) {
-  const { supabase } = await requireProfile(["admin", "manager"]);
+  const { supabase, profile } = await requireProfile(["admin", "manager"]);
   const [brands, cats, product] = await Promise.all([
     supabase.from("brands").select("id, name").order("name"),
     supabase.from("categories").select("id, name").order("name"),
@@ -33,8 +33,8 @@ export async function ProductForm({ id }: { id?: string }) {
       </Section>
       <Section title="Prices" sub="In rupees, per unit" icon={<Wallet />}>
         <div className={grid}>
-          {/* Receiving stock updates the cost, so the field is redrawn when it changes. */}
-          <Field key={`cost-${cost}`} name="purchase_price" label="Purchase price" type="number" min="0" step="0.01" defaultValue={cost ?? ""} required />
+          {/* Only the admin. Receiving stock updates the cost, so the field is redrawn when it changes. */}
+          {profile.role === "admin" && <Field key={`cost-${cost}`} name="purchase_price" label="Purchase price" type="number" min="0" step="0.01" defaultValue={cost ?? ""} required />}
           <Field name="selling_price" label="Selling price" type="number" min="0" step="0.01" defaultValue={v("selling_price")} required />
           <Field name="min_selling_price" label="Lowest price allowed" type="number" min="0" step="0.01" defaultValue={v("min_selling_price")} required />
           <Field name="printed_retail_price" label="Printed retail price" type="number" min="0" step="0.01" defaultValue={v("printed_retail_price")} placeholder="Only for Third Schedule" />

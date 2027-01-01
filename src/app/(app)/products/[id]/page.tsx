@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { Boxes, History, PackagePlus, Tag, TrendingUp, Wallet } from "lucide-react";
+import { Boxes, History, PackageCheck, PackagePlus, Tag, TrendingUp, Wallet } from "lucide-react";
 import { ProductArt } from "@/components/product-art";
 import { Badge, Empty, PageHeader, Section, Stats } from "@/components/ui";
 import { requireProfile } from "@/lib/supabase/server";
@@ -9,9 +9,10 @@ import { AddStock } from "./add-stock";
 
 type Bought = { id: string; qty: number; unit_cost: number; purchases: { invoice_no: string; purchased_on: string; suppliers: { name: string } }; serial_units: { status: string }[] };
 export default async function EditProduct({ params }: { params: Promise<{ id: string }> }) {
-  const { supabase } = await requireProfile(["admin", "manager"]);
+  const { supabase, profile } = await requireProfile(["admin", "manager"]);
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (profile.role !== "admin") return <ManagerProduct id={id} />;
   const [product, suppliers, items] = await Promise.all([
     supabase.from("products").select("name, model, sku, selling_price, min_stock, brands(name), categories(name), stock_levels(qty), product_costs(purchase_price)").eq("id", id).maybeSingle(),
     supabase.from("suppliers").select("id, name").order("name"),
@@ -53,6 +54,39 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
           )}
         </Section>
       </div>
+      <ProductForm id={id} />
+    </div>
+  );
+}
+
+/** The same page for a branch manager: what arrived and how many pieces, with no supplier, cost or margin. */
+async function ManagerProduct({ id }: { id: string }) {
+  const { supabase } = await requireProfile(["manager"]);
+  const [product, arrived] = await Promise.all([
+    supabase.from("products").select("name, model, sku, selling_price, min_selling_price, min_stock, brands(name), categories(name), stock_levels(qty)").eq("id", id).maybeSingle(),
+    supabase.rpc("stock_arrivals", { p_product: id }),
+  ]);
+  for (const r of [product, arrived]) if (r.error) throw r.error;
+  const p = product.data, arrivals = arrived.data as { arrived_on: string; pieces: number; in_stock: number }[];
+  if (!p) notFound();
+  const brand = one(p.brands as unknown as { name: string })?.name ?? "", category = one(p.categories as unknown as { name: string })?.name ?? "";
+  const qty = one(p.stock_levels as unknown as { qty: number })?.qty ?? 0;
+  return (
+    <div className="space-y-5">
+      <PageHeader icon={<ProductArt category={category} brand={brand} className="size-full rounded-2xl" />} title={p.name} sub={`${brand} · ${category} · Model ${p.model} · ${p.sku}`} />
+      <Stats items={[
+        { label: "In stock", value: qty, icon: <Boxes />, tone: qty <= p.min_stock ? "red" : "gold", hint: `Alert at ${p.min_stock} or below` },
+        { label: "Pieces arrived", value: arrivals.reduce((t, a) => t + a.pieces, 0), icon: <PackageCheck />, tone: "green", hint: arrivals[0] ? `Last on ${day(arrivals[0].arrived_on)}` : "None yet" },
+        { label: "Selling price", value: pkr(Number(p.selling_price)), icon: <Tag />, tone: "violet" },
+        { label: "Lowest price allowed", value: pkr(Number(p.min_selling_price)), icon: <Tag />, tone: "blue" },
+      ]} />
+      <Section title="Stock arrivals" sub="When it came and how many pieces" icon={<History />}>
+        {!arrivals.length ? <Empty text="No stock has arrived yet." /> : (
+          <ul className="max-h-80 divide-y divide-line overflow-y-auto">{arrivals.map((a) => (
+            <li key={a.arrived_on} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"><span className="font-semibold">{day(a.arrived_on)}</span><span className="flex gap-1.5"><Badge tone="green">{a.pieces} arrived</Badge><Badge tone="muted">{a.in_stock} in stock</Badge></span></li>
+          ))}</ul>
+        )}
+      </Section>
       <ProductForm id={id} />
     </div>
   );

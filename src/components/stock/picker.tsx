@@ -4,7 +4,7 @@ import { Check, Search } from "lucide-react";
 import { ProductArt } from "@/components/product-art";
 import { Badge, Input } from "@/components/ui";
 
-export type StockProduct = { id: string; name: string; model: string; sku: string; barcode: string | null; brand: string; category: string; qty: number; min: number; cost: number };
+export type StockProduct = { id: string; name: string; model: string; sku: string; barcode: string | null; brand: string; category: string; qty: number; min: number; /** Only the admin gets this. */ cost: number | null };
 
 /** Searchable product list. Typing a model, name, SKU or barcode narrows it; Enter takes the first match. */
 export function ProductPicker({ products, selected, onPick, onNoMatch, placeholder }: {

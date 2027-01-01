@@ -13,6 +13,8 @@ const money = z.coerce.number().min(0).max(1e9);
 const id = z.guid();
 const method = z.enum(["cash", "card", "bank", "wallet"]);
 const managers = ["admin", "manager"] as const;
+// Suppliers, purchases and costs.
+const adminOnly = ["admin"] as const;
 
 function parse<T extends z.ZodType>(schema: T, form: FormData) {
   const r = schema.safeParse(Object.fromEntries(form));
@@ -25,10 +27,10 @@ const done = (path: string, error: { message: string } | null, ok = "Saved."): R
 };
 
 export async function saveProduct(_: Result, form: FormData): Promise<Result> {
-  const { supabase } = await requireProfile([...managers]);
+  const { supabase, profile } = await requireProfile([...managers]);
   const p = parse(z.object({
     id: z.union([id, z.literal("")]), brand_id: id, category_id: id, name: text, model: text, sku: text, barcode: optional,
-    selling_price: money, min_selling_price: money, purchase_price: money,
+    selling_price: money, min_selling_price: money, purchase_price: profile.role === "admin" ? money : z.undefined().optional(),
     tax_mode: z.enum(["standard", "reduced", "exempt", "third_schedule"]), tax_rate: z.coerce.number().min(0).max(100),
     further_tax_rate: z.coerce.number().min(0).max(100), tax_inclusive: z.enum(["true", "false"]),
     printed_retail_price: z.union([z.literal("").transform(() => null), money]),
@@ -43,8 +45,10 @@ export async function saveProduct(_: Result, form: FormData): Promise<Result> {
     ? await supabase.from("products").update(values).eq("id", pid).select("id").single()
     : await supabase.from("products").insert(values).select("id").single();
   if (saved.error) return { error: saved.error.message };
-  const cost = await supabase.from("product_costs").upsert({ product_id: saved.data.id, purchase_price });
-  if (cost.error) return { error: cost.error.message };
+  if (purchase_price !== undefined) {
+    const cost = await supabase.from("product_costs").upsert({ product_id: saved.data.id, purchase_price });
+    if (cost.error) return { error: cost.error.message };
+  }
   revalidatePath("/products");
   // A new product opens its own page, where its first stock can be added.
   redirect(pid ? "/products" : `/products/${saved.data.id}`);
@@ -58,14 +62,14 @@ export async function addCustomer(_: Result, form: FormData) {
 }
 
 export async function addSupplier(_: Result, form: FormData) {
-  const { supabase } = await requireProfile([...managers]);
+  const { supabase } = await requireProfile([...adminOnly]);
   const p = parse(z.object({ name: text, phone: optional, address: optional, ntn: optional }), form);
   if (!p.data) return { error: p.error };
   return done("/suppliers", (await supabase.from("suppliers").insert(p.data)).error, "Supplier added.");
 }
 
 export async function addSupplierPayment(_: Result, form: FormData): Promise<Result> {
-  const { supabase } = await requireProfile([...managers]);
+  const { supabase } = await requireProfile([...adminOnly]);
   const p = parse(z.object({ supplier_id: id, amount: money.refine((v) => v > 0), method }), form);
   if (!p.data) return { error: p.error };
   // The database refuses anything above the balance owed and says how much is extra.
@@ -93,7 +97,7 @@ const plural = (n: number) => `${n} unit${n === 1 ? "" : "s"}`;
 /** One supplier bill with several products. */
 const purchase = z.object({ supplier_id: id, invoice_no: z.string().trim().max(100), date: z.iso.date(), lines: z.array(z.object({ product_id: id, ...stockLine })).min(1).max(100) });
 export async function receiveStock(input: z.input<typeof purchase>): Promise<Result> {
-  const { supabase } = await requireProfile([...managers]);
+  const { supabase } = await requireProfile([...adminOnly]);
   const p = purchase.safeParse(input);
   if (!p.success) return { error: firstIssue(p.error) };
   const { supplier_id, invoice_no, date, lines } = p.data;
@@ -106,7 +110,7 @@ export async function receiveStock(input: z.input<typeof purchase>): Promise<Res
 /** One product bought from one or more suppliers. */
 const lots = z.object({ product_id: id, date: z.iso.date(), lots: z.array(z.object({ supplier_id: id, invoice_no: z.string().trim().max(100), ...stockLine })).min(1).max(20) });
 export async function addStock(input: z.input<typeof lots>): Promise<Result> {
-  const { supabase } = await requireProfile([...managers]);
+  const { supabase } = await requireProfile([...adminOnly]);
   const p = lots.safeParse(input);
   if (!p.success) return { error: firstIssue(p.error) };
   const { error } = await supabase.rpc("add_stock", {
@@ -175,6 +179,35 @@ export async function customerHistory(customer: string): Promise<CustomerBill[]>
     id: s.id, invoice_no: s.invoice_no, sold_at: s.sold_at, total: Number(s.total), items: s.sale_items,
     methods: [...new Set(s.sale_payments.map((p) => p.method))].join(" and "), delivery: one(s.deliveries as unknown as { status: string })?.status ?? null,
   }));
+}
+
+export type SupplierHistory = {
+  products: { id: string; name: string; model: string; qty: number; left: number; total: number; last: string }[];
+  bills: { id: string; invoice_no: string; on: string; total: number; items: { name: string; model: string; qty: number; unit_cost: number }[] }[];
+  payments: { id: string; on: string; amount: number; method: string }[];
+};
+/** Everything bought from one supplier and every payment made, newest first. */
+export async function supplierHistory(supplier: string): Promise<SupplierHistory> {
+  const { supabase } = await requireProfile([...adminOnly]);
+  const sid = id.parse(supplier);
+  const [bills, items, payments] = await Promise.all([
+    fetchAll((from, to) => supabase.from("purchases").select("id, invoice_no, purchased_on, total").eq("supplier_id", sid).order("purchased_on", { ascending: false }).order("id").range(from, to)),
+    fetchAll((from, to) => supabase.from("purchase_items").select("purchase_id, product_id, qty, unit_cost, products(name, model), purchases!inner(supplier_id), serial_units(status)").eq("purchases.supplier_id", sid).eq("serial_units.status", "in_stock").order("id").range(from, to)),
+    fetchAll((from, to) => supabase.from("supplier_payments").select("id, paid_on, amount, method").eq("supplier_id", sid).order("paid_on", { ascending: false }).order("id").range(from, to)),
+  ]);
+  const dates = new Map(bills.map((b) => [b.id, b.purchased_on as string]));
+  const products = new Map<string, SupplierHistory["products"][number]>(), lines = new Map<string, SupplierHistory["bills"][number]["items"]>();
+  for (const i of items) {
+    const p = one(i.products as unknown as { name: string; model: string }), on = dates.get(i.purchase_id) ?? "", unit_cost = Number(i.unit_cost);
+    const sum = products.get(i.product_id) ?? { id: i.product_id, name: p?.name ?? "", model: p?.model ?? "", qty: 0, left: 0, total: 0, last: "" };
+    products.set(i.product_id, { ...sum, qty: sum.qty + i.qty, left: sum.left + i.serial_units.length, total: sum.total + i.qty * unit_cost, last: on > sum.last ? on : sum.last });
+    lines.set(i.purchase_id, [...(lines.get(i.purchase_id) ?? []), { name: p?.name ?? "", model: p?.model ?? "", qty: i.qty, unit_cost }]);
+  }
+  return {
+    products: [...products.values()].sort((a, b) => b.last.localeCompare(a.last) || a.name.localeCompare(b.name)),
+    bills: bills.map((b) => ({ id: b.id, invoice_no: b.invoice_no, on: b.purchased_on, total: Number(b.total), items: lines.get(b.id) ?? [] })),
+    payments: payments.map((p) => ({ id: p.id, on: p.paid_on, amount: Number(p.amount), method: p.method })),
+  };
 }
 
 export async function addClaim(_: Result, form: FormData) {

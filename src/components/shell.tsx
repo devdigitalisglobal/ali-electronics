@@ -3,16 +3,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
-import { BarChart3, Boxes, ChevronLeft, ChevronRight, LayoutDashboard, LogOut, Moon, Package, ReceiptText, Search, Settings, ShieldCheck, ShoppingCart, Truck, Users, Wallet, Warehouse } from "lucide-react";
+import { BarChart3, Boxes, ChevronLeft, ChevronRight, LayoutDashboard, LogOut, Moon, Package, ReceiptText, Search, Settings, ShieldCheck, ShoppingCart, Truck, UserCog, Users, Wallet, Warehouse } from "lucide-react";
 import { signOut } from "@/app/login/actions";
 import { cn } from "@/lib/utils";
 
 const all = ["admin", "manager", "salesman"], staff = ["admin", "manager"];
 const links = [
   ["/dashboard", "Dashboard", LayoutDashboard, all], ["/pos", "New sale", ShoppingCart, all], ["/sales", "Invoices", ReceiptText, all],
-  ["/products", "Products", Package, all], ["/inventory", "Inventory", Boxes, staff], ["/suppliers", "Suppliers", Warehouse, staff],
+  ["/products", "Products", Package, all], ["/inventory", "Inventory", Boxes, staff], ["/suppliers", "Suppliers", Warehouse, ["admin"]],
   ["/customers", "Customers", Users, all], ["/deliveries", "Deliveries", Truck, all], ["/warranty", "Warranty", ShieldCheck, all],
-  ["/expenses", "Expenses & cash", Wallet, staff], ["/reports", "Reports", BarChart3, staff], ["/settings", "Settings", Settings, ["admin"]],
+  ["/expenses", "Expenses & cash", Wallet, staff], ["/reports", "Reports", BarChart3, staff], ["/staff", "Staff logins", UserCog, ["admin"]], ["/settings", "Settings", Settings, ["admin"]],
 ] as const;
 
 export function Shell({ name, role, children }: { name: string; role: string; children: React.ReactNode }) {
@@ -77,7 +77,7 @@ export function Shell({ name, role, children }: { name: string; role: string; ch
           <div className="flex items-center justify-end gap-3">
           <button aria-label="Toggle dark mode" className="rounded-full border border-line p-2" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}><Moon className="size-4" /></button>
           <span className="grid size-9 place-items-center rounded-full bg-gold/20 text-sm font-semibold text-gold">{name.charAt(0)}</span>
-          <div className="hidden text-right sm:block"><p className="text-sm font-medium leading-tight">{name}</p><p className="text-xs capitalize text-muted">{role}</p></div>
+          <div className="hidden text-right sm:block"><p className="text-sm font-medium leading-tight">{name}</p><p className="text-xs capitalize text-muted">{role === "manager" ? "Branch manager" : role}</p></div>
           </div>
         </header>
         <main className="mx-auto max-w-[1400px] p-4 md:p-8">{children}</main>

@@ -7,7 +7,7 @@ import { requireProfile } from "@/lib/supabase/server";
 import { day, isoDay, pkr } from "@/lib/utils";
 
 export default async function Expenses() {
-  const { supabase } = await requireProfile(["admin", "manager"]);
+  const { supabase, profile } = await requireProfile(["admin", "manager"]);
   const today = isoDay();
   const [list, cash, sales, days] = await Promise.all([
     supabase.from("expenses").select("*").order("spent_on", { ascending: false }).limit(100),
@@ -30,7 +30,7 @@ export default async function Expenses() {
       <PageHeader title="Expenses and daily cash" sub={day(new Date())} icon={<Wallet />} />
       <Stats items={[
         { label: "Cash sales today", value: pkr(cashSales), icon: <ArrowDownLeft />, tone: "green" },
-        { label: "Cash paid out", value: pkr(cashOut), icon: <ArrowUpRight />, tone: "red" },
+        { label: "Cash paid out", value: pkr(cashOut), icon: <ArrowUpRight />, tone: "red", hint: profile.role === "admin" ? undefined : "Expenses only, not payments made by the admin" },
         { label: "Expected in hand", value: pkr(expected), icon: <Banknote /> },
         { label: "Difference", value: counted == null ? "Not counted" : pkr(Number(counted) - expected), icon: <Scale />, tone: "blue" },
       ]} />

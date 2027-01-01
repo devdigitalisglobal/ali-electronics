@@ -200,3 +200,58 @@ select pg_temp.denied($q$update supplier_payments set amount = 1801$q$);
 insert into supplier_payments(supplier_id, amount, method) values ('40000000-0000-0000-0000-000000000002', 800, 'cash');
 select pg_temp.denied($q$insert into supplier_payments(supplier_id, amount, method) values ('40000000-0000-0000-0000-000000000002', 1, 'cash')$q$);
 reset role;
+
+-- branch manager: a login added by the admin, useless until the temporary password is changed
+insert into auth.users values ('00000000-0000-0000-0000-00000000000e','m@t','x');
+set role authenticated; set test.uid = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.denied($q$select add_staff('00000000-0000-0000-0000-00000000000e','Me','manager')$q$);
+select pg_temp.denied('select * from staff_list()');
+select pg_temp.denied('select * from stock_arrivals()');
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+select pg_temp.denied($q$select add_staff('00000000-0000-0000-0000-00000000000e','Boss','admin')$q$);
+select add_staff('00000000-0000-0000-0000-00000000000e','Branch','manager');
+select pg_temp.expect($q$select count(*) from staff_list() where email = 'm@t' and must_change_password$q$, 1);
+select pg_temp.expect($q$select count(*) from audit_log where action = 'INSERT' and table_name = 'profiles'$q$, 1);
+set test.uid = '00000000-0000-0000-0000-00000000000e';
+select pg_temp.expect('select count(*) from products', 0);
+select pg_temp.denied('select * from stock_arrivals()');
+reset role; update auth.users set encrypted_password = 'y' where email = 'm@t';
+insert into expenses(category, amount, method) values ('rent', 1, 'cash');
+-- never suppliers, purchase prices or profit
+set role authenticated;
+select pg_temp.expect('select count(*) from suppliers', 0);
+select pg_temp.expect('select count(*) from purchases', 0);
+select pg_temp.expect('select count(*) from purchase_items', 0);
+select pg_temp.expect('select count(*) from supplier_payments', 0);
+select pg_temp.expect('select count(*) from product_costs', 0);
+select pg_temp.expect('select count(*) from sale_item_costs', 0);
+select pg_temp.expect('select count(*) from audit_log', 0);
+select pg_temp.expect($q$select count(*) from jsonb_each(sales_overview()) x where x.value->>'profit' is not null$q$, 0);
+select pg_temp.denied($q$insert into suppliers(name) values ('x')$q$);
+select pg_temp.denied($q$insert into product_costs values ('30000000-0000-0000-0000-000000000001', 1) on conflict (product_id) do update set purchase_price = 1$q$);
+select pg_temp.denied($q$insert into supplier_payments(supplier_id, amount, method) values ('40000000-0000-0000-0000-000000000001', 1, 'cash')$q$);
+select pg_temp.denied($q$select receive_purchase('40000000-0000-0000-0000-000000000001','M1','2026-12-31','[{"product_id":"30000000-0000-0000-0000-000000000001","qty":1,"unit_cost":1}]')$q$);
+select pg_temp.denied($q$select add_stock('30000000-0000-0000-0000-000000000001','2026-12-31','[{"supplier_id":"40000000-0000-0000-0000-000000000001","qty":1,"unit_cost":1}]')$q$);
+select pg_temp.denied($q$select remove_units('30000000-0000-0000-0000-000000000001',1,'returned_to_supplier','x')$q$);
+select pg_temp.denied($q$select remove_units('30000000-0000-0000-0000-000000000001',1,'damaged','x','40000000-0000-0000-0000-000000000001')$q$);
+select pg_temp.denied('select * from staff_list()');
+select pg_temp.denied($q$select add_staff('00000000-0000-0000-0000-00000000000e','Me','manager')$q$);
+select pg_temp.denied('select remove_demo_data()');
+select pg_temp.expect($q$with u as (update profiles set role = 'admin' returning 1) select count(*) from u$q$, 0);
+-- but the rest of the shop
+select pg_temp.expect($q$select count(*) where (select count(*) from sales) > 2 and (sales_overview()->'half'->>'total')::numeric = (select sum(total) from sales)$q$, 1);
+select pg_temp.expect($q$select pieces from stock_arrivals('30000000-0000-0000-0000-000000000002')$q$, 6);
+select pg_temp.expect($q$select count(*) from stock_movements where kind = 'purchase' and product_id = '30000000-0000-0000-0000-000000000002'$q$, 4);
+select remove_units('30000000-0000-0000-0000-000000000001',1,'damaged','dent');
+select create_sale(null,'[{"product_id":"30000000-0000-0000-0000-000000000001","qty":1,"unit_price":100000}]','[{"method":"cash","amount":100000}]');
+select pg_temp.expect($q$with u as (update deliveries set assigned_to = 'Amir' returning 1) select count(*) from u$q$, 1);
+select pg_temp.expect('select count(*) from expenses', 1);
+-- switched off by the admin: nothing at all, straight away
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+update profiles set active = false where id = '00000000-0000-0000-0000-00000000000e';
+select pg_temp.expect('select count(*) from suppliers', 2);
+set test.uid = '00000000-0000-0000-0000-00000000000e';
+select pg_temp.expect('select count(*) from sales', 0);
+select pg_temp.denied('select sales_overview()');
+reset role;
+\i migrations/0009_branch_manager.sql
