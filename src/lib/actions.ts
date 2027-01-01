@@ -145,14 +145,25 @@ export async function findStock(input: { product_id: string } | { serial: string
   };
 }
 
-export async function updateDelivery(form: FormData) {
+export async function updateDelivery(_: Result, form: FormData): Promise<Result> {
   const { supabase } = await requireProfile([...managers]);
   const p = parse(z.object({ id, status: z.enum(["pending", "out_for_delivery", "delivered", "installed", "cancelled"]), assigned_to: optional }), form);
-  if (!p.data) return;
+  if (!p.data) return { error: p.error };
   const { id: rowId, ...values } = p.data;
-  const { error } = await supabase.from("deliveries").update(values).eq("id", rowId);
+  return done("/deliveries", (await supabase.from("deliveries").update(values).eq("id", rowId)).error);
+}
+
+export type CustomerBill = { id: string; invoice_no: string; sold_at: string; total: number; methods: string; delivery: string | null; items: { description: string; qty: number; serial: string | null }[] };
+/** A customer's bills, newest first. A salesman gets only the bills he made. */
+export async function customerHistory(customer: string): Promise<CustomerBill[]> {
+  const { supabase } = await requireProfile();
+  const { data, error } = await supabase.from("sales").select("id, invoice_no, sold_at, total, sale_items(description, qty, serial), sale_payments(method), deliveries(status)")
+    .eq("customer_id", id.parse(customer)).order("sold_at", { ascending: false }).limit(200);
   if (error) throw error;
-  revalidatePath("/deliveries");
+  return data.map((s) => ({
+    id: s.id, invoice_no: s.invoice_no, sold_at: s.sold_at, total: Number(s.total), items: s.sale_items,
+    methods: [...new Set(s.sale_payments.map((p) => p.method))].join(" and "), delivery: one(s.deliveries as unknown as { status: string })?.status ?? null,
+  }));
 }
 
 export async function addClaim(_: Result, form: FormData) {

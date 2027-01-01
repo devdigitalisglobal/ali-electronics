@@ -10,7 +10,7 @@ const step: Record<string, number> = { received: 1, sent_to_company: 2, repaired
 
 export default async function Warranty() {
   const { supabase, profile } = await requireProfile();
-  const { data, error } = await supabase.from("warranty_claims").select("id, problem, stage, notes, cost, received_on, sale_items(description, serial, sales(invoice_no, sold_at))").order("received_on", { ascending: false }).limit(200);
+  const { data, error } = await supabase.from("warranty_claims").select("id, problem, stage, notes, cost, received_on, sale_items(description, serial, sales(invoice_no, sold_at))").order("received_on", { ascending: false }).order("id").limit(200);
   if (error) throw error;
   const count = (...s: string[]) => data.filter((c) => s.includes(c.stage)).length;
   const box = "h-10 min-w-0 rounded-xl border border-line bg-card px-3 text-sm outline-none focus:border-gold";
@@ -42,7 +42,7 @@ export default async function Warranty() {
                 {["Received", "With company", "Decided", "Returned"].map((l, i) => <li key={l} className={i < step[c.stage] ? "font-semibold text-gold" : ""}><span className={`mb-1 block h-1.5 rounded-full ${i < step[c.stage] ? "bg-gold" : "bg-line"}`} />{l}</li>)}
               </ol>
               {profile.role !== "salesman" && (
-                <form action={updateClaim} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_6rem_1fr_auto]">
+                <form key={`${c.stage}|${c.cost}|${c.notes}`} action={updateClaim} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_6rem_1fr_auto]">
                   <input type="hidden" name="id" value={c.id} />
                   <select name="stage" defaultValue={c.stage} aria-label="Stage" className={box}>{stages.map((s) => <option key={s} value={s}>{s.replaceAll("_", " ")}</option>)}</select>
                   <input name="cost" type="number" min="0" defaultValue={c.cost} aria-label="Cost" className={box} />

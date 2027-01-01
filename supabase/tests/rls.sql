@@ -164,3 +164,21 @@ select pg_temp.expect($q$select count(*) where (sales_overview()->'half'->>'tota
 reset role; reset test.uid; set role anon;
 select pg_temp.denied('select sales_overview()');
 reset role;
+
+-- delivery dates
+insert into deliveries(id, sale_id, address, due_on) select '50000000-0000-0000-0000-000000000001', id, 'x', current_date from sales limit 1;
+set role authenticated; set test.uid = '00000000-0000-0000-0000-00000000000a';
+update deliveries set assigned_to = 'Amir';
+select pg_temp.expect('select count(*) from deliveries where assigned_at is not null and out_at is null', 1);
+update deliveries set status = 'out_for_delivery';
+update deliveries set status = 'delivered';
+select pg_temp.expect('select count(*) from deliveries where out_at is not null and delivered_at is not null and installed_at is null', 1);
+update deliveries set status = 'out_for_delivery';
+select pg_temp.expect('select count(*) from deliveries where out_at is not null and delivered_at is null', 1);
+update deliveries set status = 'installed';
+select pg_temp.expect('select count(*) from deliveries where delivered_at is not null and installed_at is not null', 1);
+update deliveries set status = 'pending', assigned_to = null;
+select pg_temp.expect('select count(*) from deliveries where num_nonnulls(assigned_at, out_at, delivered_at, installed_at, cancelled_at) = 0', 1);
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.expect($q$with u as (update deliveries set status = 'delivered' returning 1) select count(*) from u$q$, 0);
+reset role;
