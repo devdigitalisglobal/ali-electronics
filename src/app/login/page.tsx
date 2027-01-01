@@ -1,6 +1,7 @@
 import { Boxes, ReceiptText, ShieldCheck } from "lucide-react";
 import { ProductArt } from "@/components/product-art";
-import { LoginForm } from "./form";
+import { cookies } from "next/headers";
+import { LoginForm, type LoginRole } from "./form";
 
 const Brand = () => (
   <div className="flex items-center gap-3">
@@ -16,6 +17,9 @@ const notices: Record<string, string> = {
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
+  // The choice made last time on this device.
+  const saved = (await cookies()).get("ae_role")?.value;
+  const last: LoginRole = saved === "manager" || saved === "salesman" ? saved : "admin";
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#061126] text-white">
       <div className="pointer-events-none absolute -left-32 -top-40 size-[34rem] rounded-full bg-[#1d4a8f]/40 blur-3xl" />
@@ -43,9 +47,9 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <div className="rise w-full max-w-xl rounded-3xl border border-white/10 bg-white/[0.06] p-8 shadow-2xl backdrop-blur-xl sm:p-12">
           <div className="mb-8 lg:hidden"><Brand /></div>
           <h2 className="text-4xl font-semibold">Welcome back</h2>
-          <p className="mb-10 mt-3 text-white/60">Sign in to Ali Electronics. Accounts are created by your admin.</p>
+          <p className="mb-8 mt-3 text-white/60">Sign in to Ali Electronics. Accounts are created by your admin.</p>
           {error && notices[error] && <p className="mb-4 rounded-lg bg-rose-500/15 p-3 text-sm text-rose-200">{notices[error]}</p>}
-          <LoginForm />
+          <LoginForm last={last} />
         </div>
       </section>
       </div>

@@ -9,7 +9,7 @@ export default function ChangePassword() {
     <main className="flex min-h-screen items-center justify-center p-6">
       <Card className="w-full max-w-sm">
         <h1 className="text-xl font-semibold">Set your own password</h1>
-        <p className="mb-6 mt-1 text-sm text-muted">12 or more characters with upper and lowercase letters, a number and a symbol.</p>
+        <p className="mb-6 mt-1 text-sm text-muted">At least 6 characters, with 1 capital letter, 1 number and 1 symbol.</p>
         <form action={action} className="space-y-4">
           <Field label="New password" name="password" type="password" autoComplete="new-password" required />
           <Field label="Repeat password" name="confirm" type="password" autoComplete="new-password" required />

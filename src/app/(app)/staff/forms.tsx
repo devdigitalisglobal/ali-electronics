@@ -5,7 +5,7 @@ import { Badge, Button, Card, Field, Person, Select } from "@/components/ui";
 import { addStaff, resetPassword, setActive, type StaffResult } from "./actions";
 
 export type Member = { id: string; full_name: string; email: string; role: string; active: boolean; must_change_password: boolean; lastSeen: string | null };
-export const roleName = (r: string) => (r === "manager" ? "Branch manager" : r);
+export const roleName = (r: string) => (r === "manager" ? "Branch manager" : r === "salesman" ? "Staff" : r);
 
 function Outcome({ result }: { result: StaffResult }) {
   const [copied, setCopied] = useState(false);
@@ -31,7 +31,7 @@ export function AddStaff({ ready }: { ready: boolean }) {
       <fieldset disabled={!ready || pending} className="grid gap-3 disabled:opacity-60">
         <Field name="name" label="Full name" autoComplete="off" required />
         <Field name="email" label="Email they will sign in with" type="email" autoComplete="off" required />
-        <Select name="role" label="Role" options={[["manager", "Branch manager"], ["salesman", "Salesman"]]} />
+        <Select name="role" label="Role" options={[["manager", "Branch manager"], ["salesman", "Staff (salesman)"]]} />
         <Button className="w-full">{pending ? "Creating…" : "Create login"}</Button>
       </fieldset>
       <Outcome key={result?.login?.password} result={result} />
